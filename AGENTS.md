@@ -39,9 +39,10 @@ who changes this repository, people and AI agents alike. [CONTRIBUTING.md](CONTR
    log: no credential or key, no network name or address, no device identifier; `tools/ip-check.py` scans for them.
 6. **One step at a time.** Work one item: implement it, gate it, commit it with its documentation, then the next.
    Every commit leaves the repository coherent for whoever takes over.
-7. **Who wrote it.** Only a person signs off (`Signed-off-by:`, the Developer Certificate of Origin). AI assistance
-   is disclosed in each commit with `Assisted-by: AGENT:MODEL`, naming the agent and the model that ran;
-   `tools/git-hooks/commit-msg` refuses a commit that carries neither line. A series sent to Linux follows the
+7. **Who wrote it.** Every commit carries its author's `Signed-off-by:`, the Developer Certificate of Origin, and
+   only a person signs off. An AI agent shows the person the commit and adds that line only on the person's explicit
+   OK for that commit. AI assistance is disclosed in each commit with `Assisted-by: AGENT:MODEL`, naming the agent
+   and the model that ran. `tools/git-hooks/commit-msg` refuses a commit without the sign-off. A series sent to Linux follows the
    kernel's process documents instead: it carries none of this repository's trailers, only its human author's
    `Signed-off-by:`, and its cover letter states the tools used, how they were directed, what they wrote and how
    the series was tested.

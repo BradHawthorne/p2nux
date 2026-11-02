@@ -15,7 +15,7 @@ evidence behind them. The working rules are in [AGENTS.md](AGENTS.md); read them
   `SPDX-License-Identifier: GPL-2.0-only` and your copyright line.
 - Sign off each commit (`git commit -s`), certifying the
   [Developer Certificate of Origin](https://developercertificate.org/). If an AI tool assisted, add
-  `Assisted-by: AGENT:MODEL`; an AI never adds `Signed-off-by`. A patch sent to Linux follows the kernel's own rules
+  `Assisted-by: AGENT:MODEL`. The sign-off is yours: an AI tool adds it only on your explicit OK for that commit. A patch sent to Linux follows the kernel's own rules
   instead (AGENTS.md rule 7).
 - Do not copy other people's code into the tree. Work from elsewhere is an input fetched by URL and checked by
   sha256 (AGENTS.md rule 3).

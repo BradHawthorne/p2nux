@@ -2,26 +2,28 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # Copyright (C) 2026 Bradley Hawthorne
 #
-# What a commit must say before it exists (AGENTS.md rule 7): who wrote it. A person signs off
+# What a commit must say before it exists (AGENTS.md rule 7): who wrote it. Its author signs off
 # (`Signed-off-by:`); AI assistance is disclosed as `Assisted-by: AGENT:MODEL`, naming the model.
+# The author is the commit's effective one (git var GIT_AUTHOR_IDENT: --author, an amended commit's
+# own author and GIT_AUTHOR_* all count), and only the message's trailer block is read.
 # A clone that should commit as one identity only names it once, and the hook holds it to that:
 #   git config p2nux.identity "Name <email>"
 # Install once per clone:  git config core.hooksPath tools/git-hooks
 msg=$1
+author=$(git var GIT_AUTHOR_IDENT | sed 's/>.*/>/') || exit 1
 want=$(git config p2nux.identity)
-if [ -n "$want" ]; then
-	have="$(git config user.name) <$(git config user.email)>"
-	if [ "$have" != "$want" ]; then
-		echo "commit-msg: author is '$have'; this clone commits as '$want' (git config p2nux.identity)" >&2
-		exit 1
-	fi
-fi
-if ! grep -qE '^(Assisted-by: [^:]+:[^ ]+|Signed-off-by: .+)' "$msg"; then
-	echo "commit-msg: the message needs 'Signed-off-by:' (git commit -s), and 'Assisted-by: AGENT:MODEL' if an AI tool assisted" >&2
+if [ -n "$want" ] && [ "$author" != "$want" ]; then
+	echo "commit-msg: author is '$author'; this clone commits as '$want' (git config p2nux.identity)" >&2
 	exit 1
 fi
-if grep -qE '^Assisted-by: [^:]*$' "$msg"; then
-	echo "commit-msg: every Assisted-by names its model: 'Assisted-by: AGENT:MODEL'" >&2
+trailers=$(git interpret-trailers --parse <"$msg") || exit 1
+if ! printf '%s\n' "$trailers" | grep -qxF "Signed-off-by: $author"; then
+	echo "commit-msg: the message needs the author's 'Signed-off-by: $author' (git commit -s)," >&2
+	echo "and 'Assisted-by: AGENT:MODEL' if an AI tool assisted" >&2
+	exit 1
+fi
+if printf '%s\n' "$trailers" | grep '^Assisted-by:' | grep -qvE '^Assisted-by: [A-Za-z0-9._-]+:[A-Za-z0-9._-]+$'; then
+	echo "commit-msg: every Assisted-by names its agent and model: 'Assisted-by: AGENT:MODEL'" >&2
 	exit 1
 fi
 exit 0
