@@ -27,4 +27,6 @@ evidence behind them. The working rules are in [AGENTS.md](AGENTS.md); read them
 1. A host test where the logic allows one.
 2. A gate on the board, with its tool's own result, when it touches the hardware.
 3. Its documentation in the same commit.
-4. No stray files, duplicate owners or scaffolding left behind.
+4. Its hardware claims measured on the board, or marked as hypotheses that name the measurement that will settle
+   them (AGENTS.md, "Measured, not specified").
+5. No stray files, duplicate owners or scaffolding left behind.

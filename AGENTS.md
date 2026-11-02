@@ -5,9 +5,21 @@ who changes this repository, people and AI agents alike. [CONTRIBUTING.md](CONTR
 
 ## What the repository is
 
+- **Why it is public.** It holds p2nux's work, brought in piece by piece from its development tree through a
+  sanitation pass. It is also the home of the kernel series that keeps Cortex-M (no-MMU) support in mainline
+  Linux. The method is the same for both: what goes upstream puts Linux's interface in front of the same measured
+  implementation the distribution runs.
 - **Linux in front, the bare board behind.** Above the system-call boundary it is Linux as a Linux user expects it:
-  the usual shell, files, devices and tools, with no learning curve. Below it, the code is shaped to the RP2350 and
-  the Fruit Jam: it uses the silicon directly and carries no layer for hardware the board does not have.
+  the usual shell, files, devices and tools, with no learning curve. Linux features that are unusual on a machine
+  without an MMU are included wherever the board can carry them. Below the boundary, the code is shaped to the
+  RP2350 and the Fruit Jam: it uses the silicon directly and carries no layer for hardware the board does not have.
+- **Measured, not specified.** What the board can do is found on the board. A behaviour is driven to its floor and
+  its ceiling, both are captured, and the design's cycles and bits are aligned inside them. A datasheet, a
+  specification or another project's code says what to try, not what is true here. Until the board has measured
+  it, a claim is a hypothesis, and it names the measurement that will settle it.
+- **Capacity is used.** A block the board has and nothing uses (a core, a DMA channel, a PIO state machine, a crypto
+  block, a timer) is planned into the work. Each new user states what it owns, and shows that every existing gate
+  held before and after it arrived.
 - **One board.** The distribution targets the Fruit Jam only. Portability never costs it bytes, cycles or
   capacity; a change made for another target shows a measured zero cost on the Fruit Jam, or it is not made. The
   kernel series offered upstream may also carry other RP2350 boards, each with a minimal device tree.
@@ -20,16 +32,24 @@ who changes this repository, people and AI agents alike. [CONTRIBUTING.md](CONTR
 ## Rules
 
 1. **Verify before building on a claim.** Treat every document, this one included, as possibly stale. Primary
-   evidence is raw board output, the board's schematic, the kernel or SDK source, or a command run now. A claim that
-   carries weight cites its evidence.
-2. **Repair, sharpen, keep.** Change upstream Linux only where its assumption is false on this board (repair), or
-   where we know something upstream cannot and have measured it on the board (sharpen; record upstream's behaviour
-   so it can be reversed). Otherwise keep upstream's code: its generality is usually compressed experience. Size
-   alone is a tiebreak, never a reason.
+   evidence, strongest first, is raw board output, then the board's schematic, then the source of the code in
+   question or a command run now. A datasheet or another project's code is a hypothesis about the hardware until
+   the board measures it. A claim that carries weight cites its evidence.
+2. **Strip, repair, sharpen, keep.** Generic mechanism goes, through the configuration or by deletion only: code for
+   hardware the board does not have, and layers over a single implementation that neither a user nor the upstream
+   series needs. User-visible Linux features stay. Change upstream Linux in only two cases:
+   - **repair**, where its assumption is false on this board;
+   - **sharpen**, where we know something upstream cannot and have measured it on the board. Record upstream's
+     behaviour, so the change can be reversed.
+
+   Otherwise keep upstream's code: its generality is usually compressed experience. Size alone is a tiebreak, never
+   a reason.
 3. **One licence.** Everything this repository authors is GPL-2.0-only, and the aim is that everything it ships is
    too. Each source file (code, scripts, build files) starts with an `SPDX-License-Identifier: GPL-2.0-only` line
    and its author's copyright; documentation and data files, the kernel configurations among them, are covered by
    LICENSE. Other people's work, under any licence, is an input pinned by hash and is never copied into the tree.
+   Linux itself, the C library and the compiler's runtime are the platform the repository builds on. Any other
+   project's program is a test input, never part of an image the repository builds.
    Where our code meets theirs, it is distilled: the facts and the arithmetic from primary sources, the code written
    here ([docs/provenance.md](docs/provenance.md)). The kernel changes are patches to GPL-2.0 Linux, carried as
    files of this repository.
