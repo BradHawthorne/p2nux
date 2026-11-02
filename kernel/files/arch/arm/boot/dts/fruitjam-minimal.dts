@@ -129,7 +129,7 @@
 		compatible = "arm,pl011", "arm,primecell";
 		reg = <0x40070000 0x1000>;
 		interrupt-parent = <&nvic>;
-		interrupts = <33>; /* UART0_IRQ (the SDK's intctrl.h) */
+		interrupts = <33>; /* UART0_IRQ (datasheet 3.2, Table 95) */
 		clocks = <&uartclk>, <&uartclk>;
 		clock-names = "uartclk", "apb_pclk";
 		status = "okay";
@@ -144,7 +144,7 @@
 		compatible = "arm,pl011", "arm,primecell";
 		reg = <0x40078000 0x1000>;
 		interrupt-parent = <&nvic>;
-		interrupts = <34>; /* UART1_IRQ (the SDK's intctrl.h) */
+		interrupts = <34>; /* UART1_IRQ (datasheet 3.2, Table 95) */
 		clocks = <&uartclk>, <&uartclk>;
 		clock-names = "uartclk", "apb_pclk";
 		status = "okay";
@@ -159,7 +159,7 @@
 		status = "okay";
 	};
 
-	/* DMA_IRQ_1 is 11 in the RP2350 intctrl (pico-sdk hardware/regs/intctrl.h). The scanout keeps DMA_IRQ_0. */
+	/* DMA_IRQ_1 is 11 (datasheet 3.2, Table 95). The scanout keeps DMA_IRQ_0. */
 	sdma: sdma@50000000 {
 		compatible = "fruitjam,sd-dma";
 		reg = <0x50000000 0x480>;
@@ -182,7 +182,7 @@
 		compatible = "raspberrypi,rp2350-trng";
 		reg = <0x400f0000 0x200>;
 		interrupt-parent = <&nvic>;
-		interrupts = <39>; /* TRNG_IRQ: EHR_VALID and the tests' errors (the SDK's intctrl.h) */
+		interrupts = <39>; /* TRNG_IRQ: EHR_VALID and the tests' errors (datasheet Table 95) */
 		status = "okay";
 	};
 

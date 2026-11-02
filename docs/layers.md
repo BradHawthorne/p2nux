@@ -9,8 +9,8 @@ each one rebuilt and retested.
 
 It boots the Adafruit Fruit Jam (RP2350B, Cortex-M33, no MMU, 8 MiB of PSRAM) to a shell over USB-CDC. The
 `rp2350-layer1` identity's xipImage (`4cb0a3a9`; with its slot header, `c71e0402`) is byte for byte the Image that
-booted on 2026-11-02, built there from the project's earlier tree. Its comments were rewritten for this repository,
-not its code.
+booted on 2026-11-02, built there from the project's earlier tree. Its comments and Kconfig entries were rewritten
+for this repository, and an unused `select` removed ([provenance.md](provenance.md)); its code was not changed.
 
 | Layer | What | Upstream as |
 | --- | --- | --- |
@@ -49,10 +49,15 @@ not its code.
    development boot stub turns the watchdog reset into BOOTSEL (30.6 s, measured on 2026-11-02).
 8. **Names.** Open: the machine is `mach-fruitjam` and `ARCH_FRUITJAM` today; upstream it is `ARCH_RP2350`, with
    the board in the device tree. The rename is its own step, rebuilt and retested.
-9. **Licence and provenance.** Met: every file is GPL-2.0-only with the owner's copyright, and ip-check passes. The
-   pico-sdk is cited for register behaviour, not copied.
-10. **Upstream style.** `checkpatch.pl --strict` (2026-11-02): the patches 01, 02 and 04 have no errors (04: one
-    warning); 03 has 2 errors and 7 warnings; the owned files have no errors, 9 warnings and 109 checks, the UDC
-    most of them. Every prefix builds. Open: all of it clean before the RFC, plus `W=1` and sparse.
+9. **Licence and provenance.** Met: every file is GPL-2.0-only with the owner's copyright, ip-check passes, and every
+   file was compared with the projects it could have come from ([provenance.md](provenance.md), 2026-11-02). The
+   UDC's register defines, which had the pico-sdk's form, are the datasheet's now, and the device tree cites the
+   datasheet. One line of 03, `select HAVE_ARCH_PFN_VALID if MMU || !ARM_SINGLE_ARMV7M`, is also jserv/cortexm-linux's
+   patch 0011, Jim Huang's, and his analysis is credited. Open: whether that line goes upstream as his patch or as
+   ours crediting him.
+10. **Upstream style.** `checkpatch.pl --strict` (2026-11-02): the patches 01, 02 and 04 have no errors (04 no
+    warnings either); 03 has 2 errors and 7 warnings; the owned C files have no errors, 9 warnings and 108 checks,
+    the UDC most of them, and the DTS 26 checks. Every prefix builds. Open: all of it clean before the RFC, plus
+    `W=1` and sparse.
 11. **Disclosure.** Met in this repository: every commit carries `Assisted-by` and the owner's `Signed-off-by`. Open:
     the series sent to Linux carries only the owner's sign-off, and the cover letter says how the tools were used.

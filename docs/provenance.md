@@ -1,0 +1,73 @@
+# Provenance
+
+Everything this repository authors is GPL-2.0-only ([AGENTS.md](../AGENTS.md), rule 3), and the aim is that
+everything it ships is too. Where our code meets another project's, under any licence, the meeting is resolved by
+distilling: the facts and the arithmetic are taken from primary sources (datasheets, specifications, measurements on
+the board) and the code is written here. Another project's text is not kept, a permissive licence's included. What
+a file depends on, a register's bit or an interface another program checks, is a fact, cited to its primary source.
+
+## How a file is checked
+
+Each file entering the repository is compared with the projects it could have come from, at pinned commits:
+
+1. **Exact.** With comments removed, every run of 25 tokens, and every line of 30 characters or more, that a donor
+   also has.
+2. **Identifier-blind.** Identifiers made one symbol and strings another, numbers kept: every run of 60 tokens in
+   common, so that a renamed copy still matches. The donors' `.pio` and `.ino` files are read too, since they hold C.
+3. **Disposition.** A match is distilled, or recorded with why it stays: a form with no other way to write it (an
+   include list, one call, a Kconfig `select`), a fact (a register's bit), or an interface another program checks.
+
+An idea is credited where it came from, even when the line it produces has only one form.
+
+The donors, compared on 2026-11-02:
+
+| Project | Commit | Licence |
+| --- | --- | --- |
+| Linux 7.3.1 | the pinned archive ([kernel.md](kernel.md)) | GPL-2.0 |
+| raspberrypi/pico-sdk | `bddd20f928ce` (2.1.1), `079c6f390236` (master) | BSD-3-Clause |
+| hathach/tinyusb | `86ad6e56c170` (pico-sdk 2.1.1's) | MIT |
+| raspberrypi/picotool | `de8ae5ac334e` (2.1.1) | BSD-3-Clause |
+| raspberrypi/pico-examples | `0d62f75bafc2` | BSD-3-Clause |
+| raspberrypi/pico-extras | `52fd7a786ce4` | BSD-3-Clause |
+| raspberrypi/pico-bootrom-rp2350 | `c6cdb1711f32` | BSD-3-Clause |
+| raspberrypi/FreeRTOS-Kernel | `4f7299d6ea74` | MIT |
+| micropython/micropython | `e48f50b56f0b` | MIT |
+| adafruit/circuitpython | `916bb0392d42` | MIT |
+| adafruit/Adafruit_Learning_System_Guides | `4497fd18dbb0` | MIT |
+| earlephilhower/arduino-pico | `ca7b727df0e1` | LGPL-2.1 |
+| jserv/cortexm-linux | `ca26c0a4d6b8` | MIT; its Linux patches are Jim Huang's |
+| Mr-Bossman/pi-pico2-linux | `ba819a874856` | none for the repository; its Linux patches GPL-2.0 |
+| mcoquelin-stm32/afboot-stm32 | `3566acd582e5` | none stated |
+| B-Con/crypto-algorithms | `cfbde48414ba` | public domain |
+
+The register facts are cited to the RP2350 datasheet (build `80d627281ed5`, 2026-10-01).
+
+## The tree, 2026-11-02
+
+| Where | Found | Done |
+| --- | --- | --- |
+| `drivers/usb/gadget/udc/udc-rp2350.c` | The buffer- and endpoint-control defines had the names, values and order of the pico-sdk's `usb_dpram.h`, and comments naming the SDK as their source. | Distilled from the datasheet's device-mode tables (12.7.3.7.2-4, Tables 1303-1305): names of ours, each bit cited. |
+| | "1200-baud touch", "TinyUSB's controller state" | Interfaces: what a host does, and the state the boot stub leaves. Kept. |
+| `drivers/usb/gadget/udc/rp2350_udc_dbuf.h` | "(TinyUSB's shape)" | An idea credited; no text in common. Kept. |
+| `arch/arm/boot/dts/fruitjam-minimal.dts` | Interrupt numbers cited to the pico-sdk's `intctrl.h`. | Cited to the datasheet (3.2, Table 95). |
+| | The NVIC and SysTick nodes repeat Linux's `armv7-m.dtsi`. | Same project and licence. Open: `#include` it when the DTS is split ([layers.md](layers.md), item 5). |
+| `arch/arm/mach-fruitjam/rp2350.c` | The restart and watchdog paths keep the pico-sdk's conventions (scratch register 4, the watchdog's non-reboot value) and call the boot ROM's reboot. | Interfaces with the SDK-built boot stub and the ROM, written here. Kept. |
+| `arch/arm/mach-fruitjam/fruitjam.c` | No match. Its header described life signs that layer 1 does not have. | The comment corrected. |
+| `03-rp2350-soc.patch` | `select HAVE_ARCH_PFN_VALID if MMU \|\| !ARM_SINGLE_ARMV7M` is also jserv/cortexm-linux's patch 0011, Jim Huang's. | One form. Kept, his analysis credited: Arm's `pfn_valid()` walks memblock on every call, about 12% of the code blocks run at boot as he measured it under QEMU. |
+| | `select HAVE_KERNEL_UNCOMPRESSED` is also cortexm-linux's patch 0023. | Removed: an xipImage is never compressed, so the choice it offers is unused. The identity's config takes upstream's default, `KERNEL_GZIP`, which an xipImage build does not read. |
+| `04-rp2350-udc.patch` | No match. Its Kconfig entry had 22 blank lines, two marker comments and a dependency its menu already has, and came after the dummy controller, which the file asks to keep last. | Rewritten without them, before the dummy controller, with a full help paragraph (checkpatch's one warning). |
+| `01-*` and `02-*`, `drivers/clocksource/timer-rp2350.c`, the machine's `Kconfig`, `Makefile` and `rp2350.h` | No match beyond Linux's own forms. | |
+| `toolchain/build.sh` | Its stages and options follow cortexm-linux's `build.sh` at `ca26c0a` (credited in [toolchain.md](toolchain.md) and [NOTICES](../NOTICES)). | No text in common. What it uses of cortexm-linux is fetched and checked by hash. |
+| `tools/` | No match, with Linux's `scripts/` and `tools/` among the donors. | |
+
+None of this changed the code: the `rp2350-layer1` xipImage, rebuilt from a fresh tree, is still `4cb0a3a9`, with
+no warnings.
+
+## One licence in what ships
+
+The kernel's xipImage is Linux and the layers, GPL-2.0; Arm's kernel links no compiler runtime (it has its own,
+`arch/arm/lib`). Two pieces still to come carry other licences, each to be settled in its own step:
+
+- **The boot stub**, built on the pico-sdk. Of its 62,855 bytes of code and data, 23,250 are ours; the rest are the
+  pico-sdk (BSD-3-Clause; its `printf` is MIT), TinyUSB (MIT), newlib and libgcc.
+- **User programs**, linked with uClibc-ng (LGPL-2.1) and libgcc (GPL-3.0 with the GCC Runtime Library Exception).

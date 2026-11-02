@@ -3,8 +3,8 @@
 /*
  * Fruit Jam / RP2350B USB Device Controller — EP0 + bulk + INT.
  *
- * Fruit Jam / RP2350 only. DPRAM layout matches pico-sdk
- * hardware/structs/usb_dpram.h (device mode). No printk on probe path.
+ * Fruit Jam / RP2350 only. The DPRAM is laid out as the RP2350 datasheet's device-mode
+ * table has it (12.7.3.7.2, "DPSRAM layout"). No printk on probe path.
  */
 #define pr_fmt(fmt) "udc-rp2350: " fmt
 
@@ -61,7 +61,7 @@
 #define USB_INTS_BUS_RESET		BIT(12)
 #define USB_INTS_SETUP_REQ		BIT(16)
 
-/* DPRAM (device) — pico-sdk usb_dpram.h */
+/* DPRAM offsets, device mode (datasheet 12.7.3.7.2) */
 #define DPRAM_SETUP			0x00
 #define DPRAM_EP_CTRL_BASE		0x08	/* ep1..15 in/out */
 #define DPRAM_EP_BUF_CTRL_BASE		0x80	/* ep0..15 in/out */
@@ -75,18 +75,18 @@
  */
 #define DPRAM_DEVICE_BYTES		0x400
 #define USB_BUFF_CPU_SHOULD_HANDLE	0x5c
-
-#define USB_BUF_CTRL_FULL		0x00008000u
-#define USB_BUF_CTRL_LAST		0x00004000u
-#define USB_BUF_CTRL_DATA1_PID		0x00002000u
-#define USB_BUF_CTRL_SEL		0x00001000u
-#define USB_BUF_CTRL_STALL		0x00000800u
-#define USB_BUF_CTRL_AVAIL		0x00000400u
-#define USB_BUF_CTRL_LEN_MASK		0x000003FFu
-
+/* Buffer control (datasheet 12.7.3.7.4): buffer 0's half; buffer 1 has the high half. */
+#define BUF_CTRL_FULL			BIT(15)	/* IN: we filled it; OUT: the controller did */
+#define BUF_CTRL_LAST			BIT(14)	/* the transfer's last buffer */
+#define BUF_CTRL_DATA1			BIT(13)	/* the packet's PID is DATA1, else DATA0 */
+#define BUF_CTRL_RESET_SEL		BIT(12)	/* the next buffer is buffer 0 */
+#define BUF_CTRL_STALL			BIT(11)
+#define BUF_CTRL_AVAILABLE		BIT(10)	/* the controller's to use until it clears this */
+#define BUF_CTRL_LEN			GENMASK(9, 0)
+/* Endpoint control (datasheet 12.7.3.7.3); EP0 has none: SIE_CTRL enables its interrupts. */
 #define EP_CTRL_ENABLE			BIT(31)
 #define EP_CTRL_DOUBLE_BUFFERED		BIT(30)
-#define EP_CTRL_INTERRUPT_PER_BUFFER	BIT(29)
+#define EP_CTRL_IRQ_EVERY_BUFFER	BIT(29)
 #define EP_CTRL_TYPE_BULK		(2u << 26)
 
 #define EP0_MAX			64
@@ -276,13 +276,13 @@ static u32 ep_ctrl_off(unsigned int hw_ep, bool is_in)
 	return DPRAM_EP_CTRL_BASE + (hw_ep - 1) * 8 + (is_in ? 0 : 4);
 }
 
-/* SDK buffer ownership rule: publish contents before handing them to USB. */
+/* A buffer's contents are written before the word making it available (datasheet 12.7.3.7.4). */
 static void buf_ctrl_arm(struct rp2350_udc *udc, unsigned int hw_ep, bool is_in,
 			 u32 ctrl)
 {
 	u32 off = ep_buf_ctrl_off(hw_ep, is_in);
 
-	ctrl |= USB_BUF_CTRL_SEL; /* single buffer: reset selector to buffer 0 */
+	ctrl |= BUF_CTRL_RESET_SEL; /* single buffer: reset selector to buffer 0 */
 	/*
 	 * RP2350's controller reads a buffer's control word twice and uses it only if both agree
 	 * (LINESTATE_TUNING.DEV_BUFF_CONTROL_DOUBLE_READ_FIX, on from reset), which "avoids the need to set the AVAILABLE
@@ -291,14 +291,14 @@ static void buf_ctrl_arm(struct rp2350_udc *udc, unsigned int hw_ep, bool is_in,
 	 */
 	if (udc->double_read) {
 		wmb();	/* the buffer's contents reach the DPRAM before the word that hands it over */
-		dpram_writel(udc, off, ctrl | USB_BUF_CTRL_AVAIL);
+		dpram_writel(udc, off, ctrl | BUF_CTRL_AVAILABLE);
 		return;
 	}
-	dpram_writel(udc, off, ctrl & ~USB_BUF_CTRL_AVAIL);
+	dpram_writel(udc, off, ctrl & ~BUF_CTRL_AVAILABLE);
 	wmb();	/* the control word without AVAIL reaches the DPRAM before the one that hands the buffer over */
 	/* Conservative bounded delay, independent of MMIO read latency. */
 	ndelay(250);
-	dpram_writel(udc, off, ctrl | USB_BUF_CTRL_AVAIL);
+	dpram_writel(udc, off, ctrl | BUF_CTRL_AVAILABLE);
 }
 
 /*
@@ -642,8 +642,8 @@ static void rp2350_ep0_status(struct rp2350_udc *udc, bool in)
 	udc->ep0_state = in ? EP0_STATUS_IN : EP0_STATUS_OUT;
 	ep->is_in = in;
 	ep->active = true;
-	buf_ctrl_arm(udc, 0, in, USB_BUF_CTRL_LAST | USB_BUF_CTRL_DATA1_PID |
-		     (in ? USB_BUF_CTRL_FULL : 0));
+	buf_ctrl_arm(udc, 0, in, BUF_CTRL_LAST | BUF_CTRL_DATA1 |
+		     (in ? BUF_CTRL_FULL : 0));
 }
 
 static unsigned int rp2350_request_length(struct rp2350_ep *ep,
@@ -679,15 +679,15 @@ static void rp2350_kick(struct rp2350_ep *ep)
 	}
 	len = min_t(unsigned int, rp2350_request_length(ep, req) - req->actual,
 		    ep->ep.maxpacket);
-	ctrl = len | USB_BUF_CTRL_LAST;
+	ctrl = len | BUF_CTRL_LAST;
 	if (ep->is_in) {
 		if (len)
 			memcpy_toio(udc->dpram + ep->dpram_off,
 				    req->buf + req->actual, len);
-		ctrl |= USB_BUF_CTRL_FULL;
+		ctrl |= BUF_CTRL_FULL;
 	}
 	if (ep->next_pid)
-		ctrl |= USB_BUF_CTRL_DATA1_PID;
+		ctrl |= BUF_CTRL_DATA1;
 	/* PID advances on completion, not on queue/cancel/re-arm. */
 	ep->active = true;
 	buf_ctrl_arm(udc, ep->hw_ep, ep->is_in, ctrl);
@@ -770,7 +770,7 @@ static int rp2350_ep_enable(struct usb_ep *_ep,
 	ep->in_flight = 0;
 	dpram_writel(udc, ep_buf_ctrl_off(ep->hw_ep, ep->is_in), 0);
 	dpram_writel(udc, ep_ctrl_off(ep->hw_ep, ep->is_in),
-		     EP_CTRL_ENABLE | EP_CTRL_INTERRUPT_PER_BUFFER |
+		     EP_CTRL_ENABLE | EP_CTRL_IRQ_EVERY_BUFFER |
 		     (ep->dbuf ? EP_CTRL_DOUBLE_BUFFERED : 0) |
 		     (type << 26) | ep->dpram_off);
 	spin_unlock_irqrestore(&udc->lock, flags);
@@ -893,12 +893,12 @@ static int rp2350_set_halt(struct rp2350_ep *ep, int value)
 	if (!ep->hw_ep) {
 		udc->ep0_state = value ? EP0_STALL : EP0_SETUP;
 		dpram_writel(udc, ep_buf_ctrl_off(0, true),
-			     value ? USB_BUF_CTRL_STALL : 0);
+			     value ? BUF_CTRL_STALL : 0);
 		dpram_writel(udc, ep_buf_ctrl_off(0, false),
-			     value ? USB_BUF_CTRL_STALL : 0);
+			     value ? BUF_CTRL_STALL : 0);
 		udc_writel(udc, USB_EP_STALL_ARM, value ? 3 : 0);
 	} else {
-		dpram_writel(udc, off, value ? USB_BUF_CTRL_STALL : 0);
+		dpram_writel(udc, off, value ? BUF_CTRL_STALL : 0);
 		if (!value) {
 			ep->next_pid = 0;
 			if (ep->dbuf)
@@ -953,7 +953,7 @@ static void rp2350_handle_buff_ep(struct rp2350_udc *udc, struct rp2350_ep *ep)
 		return;
 	ep->active = false;
 	len = dpram_readl(udc, ep_buf_ctrl_off(ep->hw_ep, ep->is_in)) &
-		USB_BUF_CTRL_LEN_MASK;
+		BUF_CTRL_LEN;
 	ep->next_pid ^= 1;
 	if (!ep->hw_ep && ep->is_in)
 		rp2350_progress(4); /* EP0 IN acknowledged */

@@ -2,8 +2,8 @@
 // Copyright (C) 2026 Bradley Hawthorne
 /*
  * Adafruit Fruit Jam (RP2350B) - p2nux DT machine.
- * Life signs at init_early: the GPIO29 LED, the PSRAM beacon and a line on UART0; the NeoPixels
- * turn magenta on a panic.
+ * init_early arms the divide-by-zero trap, makes udelay() count CPU cycles (the DWT counter), and
+ * reads the PSRAM size the boot stub measured.
  * The chip's facts it uses (restart, watchdog, ACCESSCTRL, the divide-by-zero trap) are rp2350.c.
  */
 #include <linux/io.h>
@@ -22,7 +22,7 @@
 
 static void fruitjam_beacon(void)
 {
-	/* Read the stub's measurement before the beacon write, and before anything allocates here. */
+	/* Read the stub's measurement before anything allocates here. */
 	rp2350_psram_bytes = readl((void __iomem *)FRUITJAM_PSRAM_BYTES_ADDR);
 }
 

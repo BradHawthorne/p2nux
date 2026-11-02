@@ -25,6 +25,7 @@ repository alone.
 ## Licence
 
 GPL-2.0-only ([LICENSE](LICENSE)). Third-party works the build fetches keep their own licences ([NOTICES](NOTICES)).
+How the tree is kept to one licence: [docs/provenance.md](docs/provenance.md).
 
 ## Trademarks
 

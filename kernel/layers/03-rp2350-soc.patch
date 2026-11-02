@@ -1,5 +1,5 @@
 diff --git a/arch/arm/Kconfig b/arch/arm/Kconfig
-index ffbc7f3861315164ad99eaf6dab6a63f22baa8e4..16d6fe2b4adc61c2235233ab975767d88a12fde0 100644
+index ffbc7f3861315164ad99eaf6dab6a63f22baa8e4..e70c8d7297b771cf564948b16b04132c84c7a01d 100644
 --- a/arch/arm/Kconfig
 +++ b/arch/arm/Kconfig
 @@ -92,7 +92,7 @@ config ARM
@@ -11,15 +11,7 @@ index ffbc7f3861315164ad99eaf6dab6a63f22baa8e4..16d6fe2b4adc61c2235233ab975767d8
  	select HAVE_ARCH_SECCOMP
  	select HAVE_ARCH_SECCOMP_FILTER if AEABI && !OABI_COMPAT
  	select HAVE_ARCH_THREAD_STRUCT_WHITELIST
-@@ -121,6 +121,7 @@ config ARM
- 	select HAVE_KERNEL_GZIP
- 	select HAVE_KERNEL_LZ4
- 	select HAVE_KERNEL_LZMA
-+	select HAVE_KERNEL_UNCOMPRESSED
- 	select HAVE_KERNEL_LZO
- 	select HAVE_KERNEL_XZ
- 	select HAVE_KPROBES if !XIP_KERNEL && !CPU_ENDIAN_BE32 && !CPU_V7M
-@@ -331,6 +332,25 @@ config ARM_SINGLE_ARMV7M
+@@ -331,6 +331,25 @@ config ARM_SINGLE_ARMV7M
  	select CPU_V7M
  	select NO_IOPORT_MAP
  
@@ -45,7 +37,7 @@ index ffbc7f3861315164ad99eaf6dab6a63f22baa8e4..16d6fe2b4adc61c2235233ab975767d8
  config ARCH_MMAP_RND_BITS_MIN
  	default 8
  
-@@ -391,6 +411,8 @@ source "arch/arm/mach-exynos/Kconfig"
+@@ -391,6 +410,8 @@ source "arch/arm/mach-exynos/Kconfig"
  
  source "arch/arm/mach-footbridge/Kconfig"
  
@@ -54,7 +46,7 @@ index ffbc7f3861315164ad99eaf6dab6a63f22baa8e4..16d6fe2b4adc61c2235233ab975767d8
  source "arch/arm/mach-gemini/Kconfig"
  
  source "arch/arm/mach-highbank/Kconfig"
-@@ -499,6 +521,20 @@ config ARCH_MPS2
+@@ -499,6 +520,20 @@ config ARCH_MPS2
  
  	  This platform is scheduled for removal in early 2027
  

@@ -26,11 +26,13 @@ who changes this repository, people and AI agents alike. [CONTRIBUTING.md](CONTR
    where we know something upstream cannot and have measured it on the board (sharpen; record upstream's behaviour
    so it can be reversed). Otherwise keep upstream's code: its generality is usually compressed experience. Size
    alone is a tiebreak, never a reason.
-3. **One licence.** Everything this repository authors is GPL-2.0-only. Each source file (code, scripts, build
-   files) starts with an `SPDX-License-Identifier: GPL-2.0-only` line and its author's copyright; documentation and
-   data files, the kernel configurations among them, are covered by LICENSE. Other people's
-   work, under any licence, is an input pinned by hash and is never copied into the tree. The kernel changes are
-   patches to GPL-2.0 Linux, carried as files of this repository.
+3. **One licence.** Everything this repository authors is GPL-2.0-only, and the aim is that everything it ships is
+   too. Each source file (code, scripts, build files) starts with an `SPDX-License-Identifier: GPL-2.0-only` line
+   and its author's copyright; documentation and data files, the kernel configurations among them, are covered by
+   LICENSE. Other people's work, under any licence, is an input pinned by hash and is never copied into the tree.
+   Where our code meets theirs, it is distilled: the facts and the arithmetic from primary sources, the code written
+   here ([docs/provenance.md](docs/provenance.md)). The kernel changes are patches to GPL-2.0 Linux, carried as
+   files of this repository.
 4. **Evidence is immutable.** A gate's result is written by its tool: the raw bytes received, the hashes of what
    was tested, the source commit. A hand-written result is a claim, not evidence. A recorded result is never edited;
    a new measurement is a new record.
