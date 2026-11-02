@@ -1,0 +1,30 @@
+# p2nux
+
+Linux for the Adafruit Fruit Jam: an RP2350B (two Arm Cortex-M33 cores, no MMU) with 520 KB of SRAM, 8 MB of PSRAM
+and 16 MB of flash, HDMI from the chip's HSTX port, a USB host port behind a hub, a microSD slot, and an ESP32-C6
+coprocessor for Wi-Fi.
+
+The goal is a Linux system a Linux user knows without learning anything new, running directly on the board's
+hardware, and the RP2350's support in mainline Linux.
+
+## Status
+
+This repository is being assembled one piece at a time, each piece entering only after it passes its test here
+([AGENTS.md](AGENTS.md)). Today it holds the first piece:
+
+- **The cross toolchain** ([docs/toolchain.md](docs/toolchain.md)): GCC 16.1.0, binutils 2.46.0 and uClibc-ng
+  1.0.57 for `arm-uclinuxfdpiceabi`, built from their release archives by `toolchain/build.sh`.
+
+Next come the tools that build the kernel, then the kernel's RP2350 support as an ordered patch series, starting with
+the SoC core that boots to a serial shell.
+
+## Licence
+
+GPL-2.0-only ([LICENSE](LICENSE)). Third-party works the build fetches keep their own licences ([NOTICES](NOTICES)).
+
+## Trademarks
+
+Linux® is the registered trademark of Linus Torvalds in the U.S. and other countries. Raspberry Pi and RP2350 are
+trademarks of Raspberry Pi Ltd; Adafruit and Fruit Jam are trademarks of Adafruit Industries; Espressif and ESP32
+are trademarks of Espressif Systems. p2nux is an independent project, not endorsed by or affiliated with any of them;
+the names are used only to describe the hardware it runs on.

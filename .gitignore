@@ -1,0 +1,8 @@
+# Builds live outside the repository ($P2NUX_BUILD, AGENTS.md rule 5); these catch a stray one.
+*.o
+*.a
+*.elf
+*.bin
+*.uf2
+__pycache__/
+*.pyc

@@ -1,0 +1,57 @@
+# Working rules: p2nux
+
+p2nux is Linux for one board, the Adafruit Fruit Jam (RP2350B, Arm Cortex-M33, no MMU). These rules bind everyone
+who changes this repository, people and AI agents alike. [CONTRIBUTING.md](CONTRIBUTING.md) is the short version.
+
+## What the repository is
+
+- **Linux in front, the bare board behind.** Above the system-call boundary it is Linux as a Linux user expects it:
+  the usual shell, files, devices and tools, with no learning curve. Below it, the code is shaped to the RP2350 and
+  the Fruit Jam: it uses the silicon directly and carries no layer for hardware the board does not have.
+- **One board.** The distribution targets the Fruit Jam only. Portability never costs it bytes, cycles or
+  capacity; a change made for another target shows a measured zero cost on the Fruit Jam, or it is not made. The
+  kernel series offered upstream may also carry other RP2350 boards, each with a minimal device tree.
+- **Built from this repository alone.** Every input from elsewhere (release archives, other projects' patches and
+  configurations) is fetched from its origin and checked by sha256 before use. Nothing is fetched unpinned, and
+  nothing that is built reaches outside the repository and its pinned inputs.
+- **Assembled in order, behind gates.** The repository grows one piece at a time, each piece entering only after
+  its gate passes here. A piece that reproduces earlier work must reproduce it byte for byte before it is improved.
+
+## Rules
+
+1. **Verify before building on a claim.** Treat every document, this one included, as possibly stale. Primary
+   evidence is raw board output, the board's schematic, the kernel or SDK source, or a command run now. A claim that
+   carries weight cites its evidence.
+2. **Repair, sharpen, keep.** Change upstream Linux only where its assumption is false on this board (repair), or
+   where we know something upstream cannot and have measured it on the board (sharpen; record upstream's behaviour
+   so it can be reversed). Otherwise keep upstream's code: its generality is usually compressed experience. Size
+   alone is a tiebreak, never a reason.
+3. **One licence.** Everything this repository authors is GPL-2.0-only, with an
+   `SPDX-License-Identifier: GPL-2.0-only` line and the author's copyright at the top of each file. Other people's
+   work, under any licence, is an input pinned by hash and is never copied into the tree. The kernel changes are
+   patches to GPL-2.0 Linux, carried as files of this repository.
+4. **Evidence is immutable.** A gate's result is written by its tool: the raw bytes received, the hashes of what
+   was tested, the source commit. A hand-written result is a claim, not evidence. A recorded result is never edited;
+   a new measurement is a new record.
+5. **Build outside the repository.** Builds, downloads and caches live under `$P2NUX_BUILD` (default
+   `~/p2linux-build`). Clean up after every step: no stray files, no stale build trees, no leftover scaffolding.
+   A result's document matters more than its raw archive.
+6. **One step at a time.** Work one item: implement it, gate it, commit it with its documentation, then the next.
+   Every commit leaves the repository coherent for whoever takes over.
+7. **Who wrote it.** Only a person signs off (`Signed-off-by:`, the Developer Certificate of Origin). AI assistance
+   is disclosed in each commit with `Assisted-by: AGENT:MODEL`, naming the agent and the model that ran;
+   `tools/git-hooks/commit-msg` refuses a commit that carries neither line. A series sent to Linux follows the
+   kernel's process documents instead: it carries none of this repository's trailers, only its human author's
+   `Signed-off-by:`, and its cover letter states the tools used, how they were directed, what they wrote and how
+   the series was tested.
+8. **Technical only.** No political, social, religious or advocacy content anywhere in the project, and no opinions
+   about people, vendors or communities. Disagreements are engineering questions, settled by measurement.
+9. **The owner decides** product scope, licences, and anything irreversible or public, a push to this repository
+   included. Ask when a rule leaves a gap.
+
+## Where things are
+
+| Path | What |
+| --- | --- |
+| [toolchain/](toolchain/build.sh) | the FDPIC cross toolchain's recipe ([docs/toolchain.md](docs/toolchain.md)) |
+| [tools/git-hooks/](tools/git-hooks/commit-msg) | the commit-msg hook (rule 7) |

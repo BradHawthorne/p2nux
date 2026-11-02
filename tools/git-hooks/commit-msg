@@ -1,0 +1,27 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Bradley Hawthorne
+#
+# What a commit must say before it exists (AGENTS.md rule 7): who wrote it. A person signs off
+# (`Signed-off-by:`); AI assistance is disclosed as `Assisted-by: AGENT:MODEL`, naming the model.
+# A clone that should commit as one identity only names it once, and the hook holds it to that:
+#   git config p2nux.identity "Name <email>"
+# Install once per clone:  git config core.hooksPath tools/git-hooks
+msg=$1
+want=$(git config p2nux.identity)
+if [ -n "$want" ]; then
+	have="$(git config user.name) <$(git config user.email)>"
+	if [ "$have" != "$want" ]; then
+		echo "commit-msg: author is '$have'; this clone commits as '$want' (git config p2nux.identity)" >&2
+		exit 1
+	fi
+fi
+if ! grep -qE '^(Assisted-by: [^:]+:[^ ]+|Signed-off-by: .+)' "$msg"; then
+	echo "commit-msg: the message needs 'Signed-off-by:' (git commit -s), and 'Assisted-by: AGENT:MODEL' if an AI tool assisted" >&2
+	exit 1
+fi
+if grep -qE '^Assisted-by: [^:]*$' "$msg"; then
+	echo "commit-msg: every Assisted-by names its model: 'Assisted-by: AGENT:MODEL'" >&2
+	exit 1
+fi
+exit 0
