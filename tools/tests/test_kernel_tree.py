@@ -10,6 +10,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+from unittest import mock
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
@@ -46,15 +47,21 @@ class Tree(unittest.TestCase):
                 info = tarfile.TarInfo(f"linux-9.9/{rel}")
                 info.size = len(body)
                 tf.addfile(info, io.BytesIO(body.encode()))
-        pin = {"archive": "~/p2linux-build/linux-9.9.tar.xz", "sha256": KT.file_sha(archive)}
+        pin = {"archive": "~/p2linux-build/linux-9.9.tar.xz", "sha256": KT.file_sha(archive),
+               "toolchain_bin": "~/p2linux-build/tc/bin", "cross_compile": "x-", "toolchain_version": "x-gcc 1, x-ld 1"}
         (self.repo / "kernel/tree/linux-9.9.pin.json").write_text(json.dumps(pin))
         (self.repo / "kernel/layers/01-a.patch").write_bytes(diff("int a;\nint b;\n", "int a;\nint B;\n", "init/main.c"))
         (self.repo / "kernel/layers/series.json").write_text(json.dumps({"layers": [{"name": "01-a"}]}))
         (self.repo / "src/ours.c").write_text("int ours;\r\n")
         (self.repo / "kernel/tree/owned-files.json").write_text(json.dumps(
             {"files": [{"source": "src/ours.c", "destination": "drivers/ours.c", "mode": "0644"}]}))
-        self.saved = {k: getattr(KT, k) for k in ("REPO", "TREE_DIR", "OWNED")}
+        (self.repo / "kernel/identities").mkdir()
+        (self.repo / "kernel/identities/t.config").write_text("CONFIG_X=y\n")
+        (self.repo / "kernel/identities/t.json").write_text(json.dumps(
+            {"config": "kernel/identities/t.config", "expect": {"image_sha256": "0" * 64}}))
+        self.saved = {k: getattr(KT, k) for k in ("REPO", "TREE_DIR", "OWNED", "IDENT")}
         KT.REPO, KT.TREE_DIR, KT.OWNED = self.repo, self.repo / "kernel/tree", self.repo / "kernel/tree/owned-files.json"
+        KT.IDENT = self.repo / "kernel/identities"
         self.env = os.environ.get("P2NUX_BUILD")
         os.environ["P2NUX_BUILD"] = str(self.build)
 
@@ -98,6 +105,127 @@ class Tree(unittest.TestCase):
         (self.repo / "kernel/tree/owned-files.json").write_text(json.dumps({"files": []}))
         self.assertEqual(KT.install_owned(tree), ["removed drivers/ours.c"])
         self.assertFalse((tree / "drivers/ours.c").exists())
+
+
+    def owned(self, rows):
+        (self.repo / "kernel/tree/owned-files.json").write_text(json.dumps({"files": rows}))
+
+    def test_a_recorded_entry_that_leaves_the_tree_is_refused_and_nothing_outside_changes(self):
+        tree = self.build / "tree"
+        self.create(tree)
+        outside = self.build / "outside.c"
+        outside.write_text("keep\n")
+        for entry in ("../outside.c", str(outside), "drivers/../../outside.c"):
+            (tree / ".p2nux-owned").write_text(entry + "\n")
+            with self.assertRaises(SystemExit, msg=entry):
+                KT.install_owned(tree)
+            self.assertEqual(outside.read_text(), "keep\n", entry)
+        self.assertEqual((tree / "drivers/ours.c").read_text(), "int ours;\n")   # refused before any change
+
+    def test_a_destination_that_leaves_the_tree_is_refused(self):
+        tree = self.build / "tree"
+        self.create(tree)
+        (self.build / "elsewhere").mkdir()
+        (tree / "linkdir").symlink_to(self.build / "elsewhere")
+        for dest in ("../x.c", "/tmp/x.c", "linkdir/x.c", ".p2nux-tree", ".git/config"):
+            self.owned([{"source": "src/ours.c", "destination": dest, "mode": "0644"}])
+            with self.assertRaises(SystemExit, msg=dest):
+                KT.install_owned(tree)
+        self.assertEqual(list((self.build / "elsewhere").iterdir()), [])
+
+    def test_two_rows_with_one_destination_are_refused(self):
+        tree = self.build / "tree"
+        self.create(tree)
+        row = {"source": "src/ours.c", "destination": "drivers/ours.c", "mode": "0644"}
+        self.owned([row, row])
+        with self.assertRaises(SystemExit):
+            KT.install_owned(tree)
+
+    def test_a_source_outside_the_repository_is_refused(self):
+        for source in ("../outside.c", "/etc/hostname"):
+            with self.assertRaises(SystemExit, msg=source):
+                KT.RepoView().read(source)
+
+    def test_create_refuses_a_tree_inside_the_repository(self):
+        with self.assertRaises(SystemExit):
+            self.create(self.repo / "tree")
+
+    def test_create_records_every_upstream_file_and_build_sees_an_edit(self):
+        tree = self.build / "tree"
+        self.create(tree)
+        recorded = json.loads((tree / ".p2nux-manifest").read_text())
+        self.assertEqual(sorted(recorded), ["Makefile", "init/main.c"])   # owned files are checked apart
+        owned = {"drivers/ours.c"}
+        self.assertEqual(KT.tree_changes(tree, recorded, owned, []), [])
+        (tree / "init/main.c").write_text("edited\n")
+        (tree / "Makefile").unlink()
+        self.assertEqual(KT.tree_changes(tree, recorded, owned, []), ["Makefile (gone)", "init/main.c"])
+
+    def test_a_tree_create_did_not_make_is_refused(self):
+        bare = self.build / "bare"
+        bare.mkdir()
+        with self.assertRaises(SystemExit):
+            KT.tree_inputs(bare)
+
+    def build_args(self, tree, out, **kw):
+        return type("A", (), dict(dict(tree=str(tree), identity="t", out=str(out), no_pins=False, jobs=1,
+                                       toolchain_bin=None, dev_tree=False), **kw))()
+
+    def fake_run(self, compile_rc):
+        def run(cmd, **kw):
+            name = Path(cmd[0]).name
+            if name == "x-gcc" and "--version" in cmd:
+                return subprocess.CompletedProcess(cmd, 0, "x-gcc 1\n", "")
+            if name == "x-ld":
+                return subprocess.CompletedProcess(cmd, 0, "x-ld 1\n", "")
+            if name == "x-gcc":
+                return subprocess.CompletedProcess(cmd, 0, "", "")
+            if name == "make":
+                return subprocess.CompletedProcess(cmd, 0 if "olddefconfig" in cmd else compile_rc, "", "")
+            raise AssertionError(cmd)
+        return run
+
+    def test_an_occupied_run_directory_is_refused(self):
+        tree, out = self.build / "tree", self.build / "out"
+        self.create(tree)
+        out.mkdir()
+        (out / "RESULT.json").write_text('{"matches_expected": true}\n')
+        with self.assertRaises(SystemExit) as stop:
+            KT.cmd_build(self.build_args(tree, out))
+        self.assertIn("already holds a run", str(stop.exception))
+        self.assertEqual((out / "RESULT.json").read_text(), '{"matches_expected": true}\n')
+
+    def test_a_failed_build_records_its_failure(self):
+        tree, out = self.build / "tree", self.build / "out"
+        self.create(tree)
+        (tree / ".config").write_text("CONFIG_X=y\n")     # olddefconfig, mocked, leaves the identity's config
+        with mock.patch.object(KT.subprocess, "run", side_effect=self.fake_run(compile_rc=1)):
+            with self.assertRaises(SystemExit):
+                KT.cmd_build(self.build_args(tree, out))
+        result = json.loads((out / "RESULT.json").read_text())
+        self.assertEqual((result["status"], result["stage"], result["matches_expected"]), ("failed", "compile", False))
+
+    def test_an_edited_tree_is_refused_unless_built_as_a_dev_tree(self):
+        tree = self.build / "tree"
+        self.create(tree)
+        (tree / "init/main.c").write_text("edited\n")
+        with self.assertRaises(SystemExit) as stop:
+            KT.cmd_build(self.build_args(tree, self.build / "out1"))
+        self.assertIn("differ from what create recorded", str(stop.exception))
+        self.assertEqual(json.loads((self.build / "out1/RESULT.json").read_text())["stage"], "tree")
+        with mock.patch.object(KT.subprocess, "run", side_effect=self.fake_run(compile_rc=1)):
+            with self.assertRaises(SystemExit):
+                KT.cmd_build(self.build_args(tree, self.build / "out2", dev_tree=True))
+        result = json.loads((self.build / "out2/RESULT.json").read_text())
+        self.assertEqual((result["tree_verified"], result["tree_changed"]), (False, ["init/main.c"]))
+
+    def test_a_tree_whose_inputs_moved_is_refused(self):
+        tree = self.build / "tree"
+        self.create(tree)
+        (self.repo / "kernel/layers/01-a.patch").write_bytes(b"")
+        with self.assertRaises(SystemExit) as stop:
+            KT.cmd_build(self.build_args(tree, self.build / "out"))
+        self.assertIn("inputs changed since this tree was created", str(stop.exception))
 
 
 class Repository(unittest.TestCase):

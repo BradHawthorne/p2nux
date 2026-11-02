@@ -10,12 +10,13 @@ The repository is the only source of what changes upstream Linux. The pin is fou
   kernel/identities/<name>.json       a build: its .config, its KBUILD pins, its expected hashes
 
 Commands:
-  create DEST                 extract the archive, apply the layers in order, install the owned files (DEST must not
-                              exist)
+  create DEST                 extract the archive, apply the layers in order, install the owned files, and record
+                              every upstream file's hash (DEST must not exist, nor be inside the repository)
   create DEST --commit C      the same, with the repository's inputs taken from commit C
   sync TREE                   reinstall the owned files into TREE; report what changed
-  build TREE IDENTITY [--out DIR] [--no-pins] [--toolchain-bin DIR]
-                              configure, build the Image, write RESULT.json, compare with the expected hashes
+  build TREE IDENTITY [--out DIR] [--no-pins] [--toolchain-bin DIR] [--dev-tree]
+                              check the tree against what create recorded, configure, build the Image, and write a new
+                              run directory: RESULT.json (also when the build fails), the Image and its evidence
   symdiff OUT_A OUT_B --allow J
                               B's symbols may differ from A's only where J allows
   ledger OUT [--compare OUT2] bytes per subsystem and class from a build output (build writes ledger.json)
@@ -42,13 +43,27 @@ OWNED_REL = "kernel/tree/owned-files.json"
 SERIES_REL = "kernel/layers/series.json"
 IDENT = REPO / "kernel" / "identities"
 
+MARKER = ".p2nux-tree"          # what create made the tree from
+INSTALLED = ".p2nux-owned"      # the owned files the last install put in the tree
+MANIFEST = ".p2nux-manifest"    # every upstream file's sha256 as create left it
+RESERVED = {MARKER, INSTALLED, MANIFEST}
+BUILDER = ("tools/kernel-tree.py", "tools/bench/paths.py", "tools/bench/__init__.py")
 
-def delta(view=None):
-    """The delta to upstream for this view, in apply order: [(rel, bytes)], the series' layers."""
+
+def series_names(view, upto=None):
+    """The series' layer names in order, through UPTO when given."""
+    names = [layer["name"] for layer in view.json(SERIES_REL)["layers"]]
+    if upto is None:
+        return names
+    if upto not in names:
+        raise SystemExit(f"no layer {upto}; the layers are {', '.join(names)}")
+    return names[: names.index(upto) + 1]
+
+
+def delta(view=None, upto=None):
+    """The delta to upstream for this view, in apply order: [(rel, bytes)], the series' layers (through UPTO)."""
     view = view or RepoView()
-    series = view.json(SERIES_REL)
-    rels = [f"kernel/layers/{layer['name']}.patch" for layer in series["layers"]]
-    return [(rel, view.read(rel)) for rel in rels]
+    return [(rel, view.read(rel)) for rel in (f"kernel/layers/{n}.patch" for n in series_names(view, upto))]
 
 
 def delta_sha(parts):
@@ -73,8 +88,17 @@ def pin_rel(view=None):
     return pins[0]
 
 
+def checked_archive(pin):
+    """The pinned archive's path, once its sha256 is the pin's. Nothing is extracted before this."""
+    archive = paths.expand(pin["archive"])
+    got = file_sha(archive)
+    if got != pin["sha256"]:
+        raise SystemExit(f"archive {archive}: sha256 {got} != pinned {pin['sha256']}")
+    return archive
+
+
 def extract_archive(archive, dest):
-    """Unpack a kernel.org tarball. Releases are .tar.xz; an -rc snapshot is .tar.gz."""
+    """Unpack a kernel.org tarball (call checked_archive first). Releases are .tar.xz; an -rc snapshot is .tar.gz."""
     name = Path(archive).name
     if name.endswith((".tar.xz", ".txz")):
         flags = ["-xJf"]
@@ -92,7 +116,11 @@ def sha256(data):
 
 
 def file_sha(path):
-    return sha256(Path(path).read_bytes())
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
 
 
 def lf(data):
@@ -112,6 +140,47 @@ def excluded(rel, patterns):
     return False
 
 
+# --- paths: nothing is written, removed or read through a path that leaves its root ---------------------------
+
+def safe_rel(rel, what):
+    """REL as a plain relative path: no absolute path, no '.' or '..' part, no .git, not a tree's own record."""
+    s = str(rel)
+    parts = s.split("/")
+    if (not s or s.startswith("/") or "\\" in s or any(p in ("", ".", "..") for p in parts) or ".git" in parts
+            or parts[0] in RESERVED):
+        raise SystemExit(f"refusing {what} {s!r}: not a plain relative path")
+    return s
+
+
+def contained(root, rel, what):
+    """ROOT/REL, refused when it is a symlink or an existing ancestor leads outside ROOT."""
+    root = Path(root).resolve()
+    path = root / safe_rel(rel, what)
+    probe = path.parent
+    while not probe.exists() and probe != root:
+        probe = probe.parent
+    if not probe.resolve().is_relative_to(root) or path.is_symlink():
+        raise SystemExit(f"refusing {what} {rel!r}: it leads outside {root}")
+    return path
+
+
+def outside_repo(path, what):
+    """PATH resolved, refused when it is the repository or inside it (AGENTS.md rule 5)."""
+    p = Path(os.path.expanduser(str(path))).resolve()
+    if p.is_relative_to(REPO.resolve()):
+        raise SystemExit(f"refusing {what} {p}: it is inside the repository; builds live outside it")
+    return p
+
+
+def resolve_commit(commit):
+    """A commit-ish as the full commit id it names now, so a recorded input cannot move with a branch."""
+    run = subprocess.run(["git", "-C", str(REPO), "rev-parse", "--verify", "--quiet", f"{commit}^{{commit}}"],
+                         capture_output=True, text=True)
+    if run.returncode:
+        raise SystemExit(f"no commit {commit!r} in {REPO}")
+    return run.stdout.strip()
+
+
 class RepoView:
     """Repo inputs from the working tree (commit=None) or from a commit (git show)."""
 
@@ -119,9 +188,12 @@ class RepoView:
         self.commit = commit
 
     def read(self, rel):
-        rel = str(rel).replace(os.sep, "/")
+        rel = safe_rel(str(rel).replace(os.sep, "/"), "repository path")
         if self.commit is None:
-            return (REPO / rel).read_bytes()
+            path = REPO / rel
+            if not path.resolve().is_relative_to(REPO.resolve()):
+                raise SystemExit(f"refusing repository path {rel!r}: it leads outside the repository")
+            return path.read_bytes()
         return subprocess.run(["git", "-C", str(REPO), "show", f"{self.commit}:{rel}"],
                               check=True, capture_output=True).stdout
 
@@ -132,18 +204,36 @@ class RepoView:
         return self.commit or "working-tree"
 
 
-def install_owned(tree, check_only=False, view=None):
-    """Install every owned file (LF) and remove files a previous install put in the tree
-    that the manifest no longer names, so a deleted owned file cannot linger in a build."""
+def owned_rows(view, upto=None):
+    """The owned files a tree holds: every one, or those of the layers through UPTO."""
+    rows = view.json(OWNED_REL)["files"]
+    if upto is None:
+        return rows
+    keep = set()
+    layers = {layer["name"]: layer for layer in view.json(SERIES_REL)["layers"]}
+    for name in series_names(view, upto):
+        keep |= set(layers[name].get("owned", []))
+    return [row for row in rows if row["destination"] in keep]
+
+
+def install_owned(tree, check_only=False, view=None, upto=None):
+    """Install every owned file (LF) and remove files a previous install put in the tree that the manifest no
+    longer names, so a deleted owned file cannot linger in a build. Every path is checked before anything changes:
+    a destination or a recorded entry that leaves the tree, or two rows with one destination, stops it."""
     view = view or RepoView()
-    owned = view.json(OWNED_REL)
-    installed = Path(tree) / ".p2nux-owned"
-    previous = set(installed.read_text().split()) if installed.exists() else set()
-    current = {row["destination"] for row in owned["files"]}
+    tree = Path(tree)
+    rows = owned_rows(view, upto)
+    installed = tree / INSTALLED
+    previous = installed.read_text().split() if installed.exists() else []
+    dests = [row["destination"] for row in rows]
+    if len(set(dests)) != len(dests):
+        raise SystemExit(f"refusing: owned-files.json names a destination twice: "
+                         f"{sorted({d for d in dests if dests.count(d) > 1})}")
+    plan = [(row, contained(tree, row["destination"], "owned destination"), lf(view.read(row["source"])))
+            for row in rows]
+    stale = [(rel, contained(tree, rel, f"{INSTALLED} entry")) for rel in sorted(set(previous) - set(dests))]
     changed = []
-    for row in owned["files"]:
-        data = lf(view.read(row["source"]))
-        dst = Path(tree) / row["destination"]
+    for row, dst, data in plan:
         old = dst.read_bytes() if dst.exists() else None
         if old != data:
             changed.append(row["destination"])
@@ -152,59 +242,93 @@ def install_owned(tree, check_only=False, view=None):
                 dst.write_bytes(data)
         if not check_only:
             dst.chmod(int(row["mode"], 8))
-    for stale in sorted(previous - current):
-        path = Path(tree) / stale
+    for rel, path in stale:
         if path.exists():
-            changed.append("removed " + stale)
+            changed.append("removed " + rel)
             if not check_only:
                 path.unlink()
                 obj = path.with_suffix(".o")
-                if obj.exists():
+                if obj.exists() and not obj.is_symlink():
                     obj.unlink()
     if not check_only:
-        installed.write_text("\n".join(sorted(current)) + ("\n" if current else ""))
+        installed.write_text("\n".join(sorted(dests)) + ("\n" if dests else ""))
     return changed
 
 
-def toolchain_env(pin):
-    env = dict(os.environ)
-    env["PATH"] = str(paths.expand(pin["toolchain_bin"])) + os.pathsep + env["PATH"]
-    return env
+def tree_hashes(tree, owned_dests, skip):
+    """Every upstream file of TREE (neither owned nor excluded nor the tree's own records): rel -> sha256, or
+    'link:TARGET' for a symlink."""
+    out = {}
+    for rel, p in sorted(walk(tree).items()):
+        if rel in RESERVED or rel in owned_dests or excluded(rel, skip):
+            continue
+        out[rel] = "link:" + os.readlink(p) if p.is_symlink() else file_sha(p)
+    return out
 
 
-def cmd_create(args):
-    view = RepoView(args.commit)
-    pin = view.json(pin_rel(view))
-    parts = delta(view)
-    dest = Path(args.dest).resolve()
+def tree_changes(tree, recorded, owned_dests, skip):
+    """The upstream files create recorded that are now different or gone. A file added since is not seen: one can
+    reach a build only through a recorded file (a Makefile, a Kconfig, an #include), or by shadowing a header."""
+    changed = []
+    for rel, want in recorded.items():
+        p = Path(tree) / rel
+        if not p.exists() and not p.is_symlink():
+            changed.append(f"{rel} (gone)")
+        elif ("link:" + os.readlink(p) if p.is_symlink() else file_sha(p)) != want:
+            changed.append(rel)
+    return changed
+
+
+def inputs_record(view, pin, parts, upto):
+    return {"repo_inputs": view.label(), "upto": upto, "archive_sha256": pin["sha256"],
+            "delta_sha256": delta_sha(parts), "owned_manifest_sha256": sha256(view.read(OWNED_REL))}
+
+
+def make_tree(dest, view, upto=None):
+    """DEST made from VIEW's inputs (through layer UPTO): the checked archive, the layers in order, the owned files,
+    and the records build checks: MARKER (the inputs) and MANIFEST (every upstream file's hash)."""
+    dest = outside_repo(dest, "tree")
     if dest.exists():
         raise SystemExit(f"refusing: {dest} exists")
-    archive = paths.expand(pin["archive"])
-    got = file_sha(archive)
-    if got != pin["sha256"]:
-        raise SystemExit(f"archive sha256 {got} != pinned {pin['sha256']}")
+    pin = view.json(pin_rel(view))
+    parts = delta(view, upto)
+    archive = checked_archive(pin)
+    owned = view.json(OWNED_REL)
     dest.mkdir(parents=True)
     extract_archive(archive, dest)
     for _rel, patch in parts:
         if patch.strip():
             subprocess.run(["git", "apply", "--whitespace=nowarn", "-p1", "-"], cwd=dest, input=patch, check=True)
-    changed = install_owned(dest, view=view)
-    (dest / ".p2nux-tree").write_text(json.dumps({"repo_inputs": view.label()}) + "\n")
+    changed = install_owned(dest, view=view, upto=upto)
+    dests = {row["destination"] for row in owned["files"]}
+    hashes = tree_hashes(dest, dests, owned.get("exclude_from_tree", []))
+    manifest = (json.dumps(hashes, indent=0, sort_keys=True) + "\n").encode()
+    (dest / MANIFEST).write_bytes(manifest)
+    record = dict(inputs_record(view, pin, parts, upto), manifest_sha256=sha256(manifest), files=len(hashes))
+    (dest / MARKER).write_text(json.dumps(record, indent=1) + "\n")
+    return dest, pin, parts, changed
+
+
+def cmd_create(args):
+    view = RepoView(resolve_commit(args.commit) if args.commit else None)
+    dest, pin, parts, changed = make_tree(args.dest, view)
     print(f"created {dest} from {view.label()}: archive {pin['sha256'][:12]}, {len(parts)} layers "
           f"{delta_sha(parts)[:12]}, {len(changed)} owned files installed")
 
 
-def tree_view(tree, override=None):
-    """The repo inputs a tree was created from (recorded by create), unless overridden."""
-    if override:
-        return RepoView(None if override == "working-tree" else override)
-    marker = Path(tree) / ".p2nux-tree"
-    label = json.loads(marker.read_text())["repo_inputs"] if marker.exists() else "working-tree"
-    return RepoView(None if label == "working-tree" else label)
+def tree_inputs(tree, override=None):
+    """(the repo view a tree was created from, create's record). A tree create did not make is refused."""
+    marker = Path(tree) / MARKER
+    if not marker.exists():
+        raise SystemExit(f"{tree} has no {MARKER}: make trees with kernel-tree.py create")
+    record = json.loads(marker.read_text())
+    label = override or record["repo_inputs"]
+    return RepoView(None if label == "working-tree" else label), record
 
 
 def cmd_sync(args):
-    changed = install_owned(Path(args.tree), check_only=args.check, view=tree_view(args.tree, args.commit))
+    view, record = tree_inputs(args.tree, args.commit)
+    changed = install_owned(Path(args.tree), check_only=args.check, view=view, upto=record.get("upto"))
     verb = "would change" if args.check else "installed"
     print(f"{verb} {len(changed)} owned files")
     for c in changed:
@@ -218,44 +342,130 @@ def image_target(config):
     return "xipImage" if "CONFIG_XIP_KERNEL=y" in Path(config).read_text().splitlines() else "Image"
 
 
+def run_dir(args):
+    """A new directory for this run's evidence: --out (absent or empty), or $P2NUX_BUILD/out/IDENTITY/<UTC time>.
+    A recorded run is never overwritten (AGENTS.md rule 4)."""
+    if args.out:
+        out = outside_repo(args.out, "build output")
+        if out.exists() and (not out.is_dir() or any(out.iterdir())):
+            raise SystemExit(f"refusing: {out} already holds a run; every run gets a new directory")
+    else:
+        out = outside_repo(paths.build_path("out", args.identity, time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())),
+                           "build output")
+        if out.exists():
+            raise SystemExit(f"refusing: {out} exists; wait a second and run again")
+    out.mkdir(parents=True, exist_ok=True)
+    return out
+
+
+def git_out(*a):
+    run = subprocess.run(["git", "-C", str(REPO), *a], capture_output=True, text=True)
+    if run.returncode:
+        # A gate that passes because it did not look is worse than no gate.
+        raise SystemExit(f"git {' '.join(a)} could not read the repository, so the build's provenance cannot be "
+                         f"recorded:\n{run.stderr}")
+    return run.stdout
+
+
+def tool_identity(cross, env):
+    """The toolchain as run: its version lines, and the sha256 of the driver, compiler proper, assembler and linker."""
+    version = lambda tool: subprocess.run([f"{cross}{tool}", "--version"], env=env, capture_output=True,
+                                          text=True).stdout.splitlines()[0]
+    found = {}
+    for name in ("gcc", "as", "ld"):
+        where = shutil.which(f"{cross}{name}", path=env["PATH"])
+        if where:
+            found[f"{cross}{name}"] = file_sha(where)
+    cc1 = subprocess.run([f"{cross}gcc", "-print-prog-name=cc1"], env=env, capture_output=True, text=True).stdout.strip()
+    if cc1 and Path(cc1).is_file():
+        found["cc1"] = file_sha(cc1)
+    return version("gcc"), version("ld"), found
+
+
 def cmd_build(args):
     ident_path = Path(args.identity) if args.identity.endswith(".json") else IDENT / f"{args.identity}.json"
     ident = load(ident_path)
     args.identity = ident_path.stem
+    out = run_dir(args)
+    result = {"tool": "tools/kernel-tree.py build", "identity": args.identity, "status": "failed",
+              "stage": "inputs", "matches_expected": False}
+
+    def write():
+        (out / "RESULT.json").write_text(json.dumps(result, indent=2) + "\n")
+
+    try:
+        build(args, ident, ident_path, out, result)
+    except SystemExit as stop:
+        if result["status"] == "failed":
+            result["error"] = str(stop.code)
+            write()
+            raise SystemExit(f"{stop.code}\n(the failed run is recorded in {out}/RESULT.json)")
+        raise
+    except Exception as crash:
+        result["error"] = repr(crash)
+        write()
+        raise
+    write()
+    print(json.dumps({k: result.get(k) for k in ("identity", "status", "image_bytes", "image_sha256", "warnings",
+                                                 "tree_verified", "matches_expected", "build_seconds")}, indent=2))
+    print(f"run recorded in {out}")
+    if result["expected"] and not args.no_pins and not result["matches_expected"]:
+        sys.exit(2)
+
+
+def build(args, ident, ident_path, out, result):
     if "initramfs" in ident:
         raise SystemExit(f"identity {args.identity} names an initramfs; this repository does not build one yet")
     tree = Path(args.tree).resolve()
-    view = tree_view(tree)
+    view, record = tree_inputs(tree)
     want = ident.get("tree_commit")
-    if want and view.commit != want:
+    if want and view.commit != resolve_commit(want):
         raise SystemExit(f"identity {args.identity} is pinned to repo commit {want}; create a tree with: kernel-tree.py create DIR --commit {want}")
     if not want and view.commit is not None:
         raise SystemExit(f"tree was created from commit {view.commit}; identity {args.identity} builds from the working tree")
     pin = view.json(pin_rel(view))
-    parts = delta(view)
-    out = (Path(os.path.expanduser(args.out)) if args.out else paths.build_path("out", args.identity)).resolve()
-    if out.is_relative_to(REPO.resolve()):
-        raise SystemExit("refusing to write build output inside the repo; use --out outside it")
-    out.mkdir(parents=True, exist_ok=True)
+    upto = record.get("upto")
+    parts = delta(view, upto)
+    now = inputs_record(view, pin, parts, upto)
+    moved = [k for k in ("archive_sha256", "delta_sha256", "owned_manifest_sha256") if record.get(k) != now[k]]
+    if moved:
+        raise SystemExit(f"the repository's inputs changed since this tree was created ({', '.join(moved)}); "
+                         f"create a new tree")
+    owned = view.json(OWNED_REL)
+
+    result["stage"] = "tree"
+    stale = install_owned(tree, check_only=True, view=view, upto=upto)
+    if stale:
+        raise SystemExit(f"tree is out of sync with repo owned files ({len(stale)}); run: kernel-tree.py sync {tree}")
+    manifest = (tree / MANIFEST).read_bytes()
+    if sha256(manifest) != record["manifest_sha256"]:
+        raise SystemExit(f"{tree}/{MANIFEST} is not the one create wrote")
+    changed = tree_changes(tree, json.loads(manifest), {row["destination"] for row in owned["files"]},
+                           owned.get("exclude_from_tree", []))
+    if changed and not args.dev_tree:
+        raise SystemExit(f"{len(changed)} upstream files differ from what create recorded, e.g. {changed[:5]}; "
+                         f"fold them into a layer and create a new tree, or build with --dev-tree")
+    result.update(tree_verified=not changed, tree_changed=changed[:50], tree_changed_count=len(changed))
+
+    result["stage"] = "toolchain"
     if args.toolchain_bin:
         pin = dict(pin, toolchain_bin=args.toolchain_bin)
-    env = toolchain_env(pin)
+    env = dict(os.environ)
+    env["PATH"] = str(paths.expand(pin["toolchain_bin"])) + os.pathsep + env["PATH"]
     cross = pin["cross_compile"]
+    compiler, linker, binaries = tool_identity(cross, env)
+    if f"{compiler}, {linker}" != pin["toolchain_version"]:
+        raise SystemExit(f"the toolchain is '{compiler}, {linker}'; the pin wants '{pin['toolchain_version']}'")
     # PAHOLE= : Kconfig records the host's pahole version (CONFIG_PAHOLE_VERSION); the identities pin 0, so a host
     # that has pahole installed must not change the config. No identity enables BTF, the only user of pahole.
     make = ["make", "ARCH=arm", f"CROSS_COMPILE={cross}", "PAHOLE="]
-    compiler = subprocess.run([f"{cross}gcc", "--version"], env=env, capture_output=True, text=True).stdout.splitlines()[0]
-    linker = subprocess.run([f"{cross}ld", "--version"], env=env, capture_output=True, text=True).stdout.splitlines()[0]
-    if f"{compiler}, {linker}" != pin["toolchain_version"]:
-        raise SystemExit(f"the toolchain is '{compiler}, {linker}'; the pin wants '{pin['toolchain_version']}'")
 
-    stale = install_owned(tree, check_only=True, view=view)
-    if stale:
-        raise SystemExit(f"tree is out of sync with repo owned files ({len(stale)}); run: kernel-tree.py sync {tree}")
-
+    result["stage"] = "configure"
     cfg_src = REPO / ident["config"]
     shutil.copy(cfg_src, tree / ".config")
-    subprocess.run(make + ["olddefconfig"], cwd=tree, env=env, check=True, stdout=subprocess.DEVNULL)
+    r = subprocess.run(make + ["olddefconfig"], cwd=tree, env=env, stdout=subprocess.DEVNULL)
+    if r.returncode:
+        raise SystemExit("make olddefconfig failed")
     if (tree / ".config").read_text().splitlines() != cfg_src.read_text().splitlines():
         shutil.copy(tree / ".config", out / "config.after-olddefconfig")
         raise SystemExit(f"olddefconfig changed the identity config; see {out}/config.after-olddefconfig")
@@ -269,12 +479,16 @@ def cmd_build(args):
     for var, flag in (("KCFLAGS", f"-fdebug-prefix-map={tree}=."), ("KAFLAGS", f"-Wa,--debug-prefix-map={tree}=.")):
         env[var] = f"{env[var]} {flag}" if env.get(var) else flag
     target = image_target(tree / ".config")
+
+    result["stage"] = "compile"
     started = time.time()
     with open(out / "build.log", "wb") as log:
         r = subprocess.run(make + [f"-j{args.jobs or os.cpu_count()}", target], cwd=tree, env=env, stdout=log,
                            stderr=subprocess.STDOUT)
     if r.returncode:
         raise SystemExit(f"build failed; see {out}/build.log")
+
+    result["stage"] = "collect"
     image = tree / "arch/arm/boot" / target
     shutil.copy(image, out / "Image")
     shutil.copy(tree / ".config", out / "kernel.config")
@@ -287,54 +501,56 @@ def cmd_build(args):
     (out / "sections.txt").write_text(sections)
     (out / "ledger.json").write_text(json.dumps(make_ledger(out), indent=1) + "\n")
     warnings = sum(1 for line in (out / "build.log").read_text(errors="replace").splitlines() if ": warning:" in line)
-    head_run = subprocess.run(["git", "-C", str(REPO), "rev-parse", "HEAD"], capture_output=True, text=True)
-    status_run = subprocess.run(["git", "-C", str(REPO), "status", "--porcelain", "--", "kernel"],
-                                capture_output=True, text=True)
-    if head_run.returncode or status_run.returncode:
-        # A gate that passes because it did not look is worse than no gate.
-        raise SystemExit("git could not read the repository, so the build's provenance cannot be recorded:\n"
-                         + head_run.stderr + status_run.stderr)
-    head = head_run.stdout.strip()
-    dirty = bool(status_run.stdout.strip())
     exp = ident.get("expect", {})
-    result = {
-        "tool": "tools/kernel-tree.py build",
-        "identity": args.identity,
-        "repo_head": head,
+    result.update({
+        "repo_head": git_out("rev-parse", "HEAD").strip(),
         "repo_inputs": view.label(),
-        "repo_kernel_paths_dirty": dirty if view.commit is None else False,
-        "archive_sha256": pin["sha256"],
-        "delta_sha256": delta_sha(parts),
-        "delta": [rel for rel, _data in parts],
-        "owned_manifest_sha256": sha256(view.read(OWNED_REL)),
+        "repo_dirty": git_out("status", "--porcelain").splitlines(),
+        "builder_sha256": {rel: file_sha(REPO / rel) for rel in BUILDER},
+        "identity_sha256": file_sha(ident_path),
         "config_sha256": file_sha(cfg_src),
+        "tree_record": record,
+        "delta": [rel for rel, _data in parts],
         "image_target": target,
         "kbuild_pins": pins,
         "toolchain_bin": str(paths.expand(pin["toolchain_bin"])),
         "compiler": compiler,
+        "linker": linker,
+        "toolchain_sha256": binaries,
+        "make": subprocess.run(["make", "--version"], capture_output=True, text=True).stdout.splitlines()[0],
         "warnings": warnings,
         "image_bytes": image.stat().st_size,
         "image_sha256": file_sha(image),
         "build_seconds": round(time.time() - started, 1),
         "expected": exp,
-    }
-    result["matches_expected"] = (not args.no_pins and bool(exp) and exp.get("image_sha256") == result["image_sha256"])
-    (out / "RESULT.json").write_text(json.dumps(result, indent=2) + "\n")
-    print(json.dumps({k: result[k] for k in ("identity", "image_bytes", "image_sha256", "warnings", "matches_expected",
-                                             "build_seconds")}, indent=2))
-    if exp and not args.no_pins and not result["matches_expected"]:
-        sys.exit(2)
+    })
+    result["matches_expected"] = (not args.no_pins and bool(exp) and result["tree_verified"]
+                                  and exp.get("image_sha256") == result["image_sha256"])
+    result["status"] = "built"
+    del result["stage"]
+
+
+NM_ROW = re.compile(r"^(?:[0-9a-fA-F]+ (?:[0-9a-fA-F]+ )?[A-Za-z?] \S+| +[Uuvw] \S+)$")
 
 
 def symbols(out_dir):
-    """Multiset of (name, type, size) from vmlinux; statics with the same name are kept apart."""
+    """Multiset of (name, type, size) from vmlinux; statics with the same name are kept apart. Names, types and sizes
+    only: two functions of one size compare equal whatever their instructions. A line nm -S does not write, or a file
+    with no sized symbol, is refused: a comparison that measured nothing must not pass."""
     from collections import Counter
     rows = Counter()
-    for line in (Path(out_dir) / "symbols.txt").read_text().splitlines():
+    path = Path(out_dir) / "symbols.txt"
+    if not path.is_file():
+        raise SystemExit(f"{path}: missing")
+    for n, line in enumerate(path.read_text().splitlines(), 1):
+        if not NM_ROW.match(line):
+            raise SystemExit(f"{path}:{n}: not a line of nm -S output: {line[:80]!r}")
         parts = line.split()
         if len(parts) == 4:
             _, size, kind, name = parts
             rows[(name, kind, int(size, 16))] += 1
+    if not rows:
+        raise SystemExit(f"{path}: no sized symbol; nothing to compare")
     return rows
 
 
@@ -342,8 +558,10 @@ def object_symbols(out_dir, patterns):
     """(name, size) pairs defined by linked objects whose path matches an allowed pattern."""
     allowed = set()
     path = Path(out_dir) / "object-symbols.txt"
-    if not patterns or not path.exists():
+    if not patterns:
         return allowed
+    if not path.is_file():
+        raise SystemExit(f"{path}: missing, and the allow-list names objects")
     for line in path.read_text().splitlines():
         head, _, rest = line.rpartition(":")
         obj = head.split(":", 1)[1] if ":" in head else head
@@ -451,7 +669,7 @@ def walk(root):
     for r, dirs, files in os.walk(root):
         for name in files + [d for d in dirs if os.path.islink(os.path.join(r, d))]:
             p = Path(r) / name
-            rows[str(p.relative_to(root))] = p
+            rows[p.relative_to(root).as_posix()] = p
     return rows
 
 
@@ -469,10 +687,13 @@ def main():
     p = sub.add_parser("symdiff"); p.add_argument("a"); p.add_argument("b")
     p.add_argument("--allow", help="JSON with allowed_symbol_patterns"); p.add_argument("--json-out")
     p.set_defaults(fn=cmd_symdiff)
-    p = sub.add_parser("build"); p.add_argument("tree"); p.add_argument("identity"); p.add_argument("--out")
+    p = sub.add_parser("build"); p.add_argument("tree"); p.add_argument("identity")
+    p.add_argument("--out", help="this run's directory (absent or empty; default $P2NUX_BUILD/out/IDENTITY/<time>)")
     p.add_argument("--no-pins", action="store_true", help="do not pin KBUILD timestamp/version/user/host")
     p.add_argument("--jobs", type=int, help="make -j (default: every CPU); the Image does not depend on it")
     p.add_argument("--toolchain-bin", help="use this FDPIC toolchain bin dir instead of the pinned one (recorded in RESULT)")
+    p.add_argument("--dev-tree", action="store_true",
+                   help="build a tree whose upstream files were edited since create; recorded, and never a match")
     p.set_defaults(fn=cmd_build)
     args = ap.parse_args()
     args.fn(args)

@@ -60,6 +60,18 @@ class Symdiff(unittest.TestCase):
         self.assertEqual((rc, rep["unused_patterns"]), (1, ["usr/initramfs_data.o"]))
 
 
+    def test_empty_or_malformed_evidence_fails(self):
+        (self.a / "symbols.txt").write_text("")
+        (self.b / "symbols.txt").write_text("malformed output\n")
+        got = subprocess.run([sys.executable, str(TOOL), "symdiff", str(self.a), str(self.b)], capture_output=True)
+        self.assertEqual(got.returncode, 1)
+        (self.b / "symbols.txt").write_text("00001000 00000010 T shared_fn\n")
+        got = subprocess.run([sys.executable, str(TOOL), "symdiff", str(self.a), str(self.b)], capture_output=True,
+                             text=True)
+        self.assertEqual(got.returncode, 1)
+        self.assertIn("no sized symbol", got.stderr)
+
+
 class InitcallNames(unittest.TestCase):
     """The kernel names an initcall __initcall__kmod_<mod>__<COUNTER>_<LINE>_<fn><level>,
     so an edit above late_initcall renames it. The check normalizes those two numbers, and only those: one entry per

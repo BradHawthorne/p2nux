@@ -23,17 +23,32 @@ B=${P2NUX_BUILD:-~/p2linux-build}; mkdir -p $B
 curl -fL -o $B/linux-7.3.1.tar.xz https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.1.tar.xz
 echo "fa595aad93734f829c963c2a90ef7c3673224fd7fdae7b49406e397cde2de231  $B/linux-7.3.1.tar.xz" | sha256sum -c
 python3 tools/kernel-tree.py create $B/linux-7.3.1-work          # the archive, the layers, the owned files
-python3 tools/kernel-tree.py build  $B/linux-7.3.1-work mainline-mps2   # writes $B/out/mainline-mps2/
+python3 tools/kernel-tree.py build  $B/linux-7.3.1-work mainline-mps2   # a new $B/out/mainline-mps2/<UTC time>/
 ```
 
-`create` refuses an existing directory and an archive whose sha256 is not the pin's. `build` refuses a tree whose
-owned files differ from the repository's (`sync` reinstalls them), refuses a configuration `olddefconfig` would
-change, writes nothing inside the repository, and records `RESULT.json`: the repository commit, every input's hash,
-the KBUILD pins, the compiler, the warning count and the Image's sha256, compared with the identity's `expect`. A
-mismatch exits 2. The tree's own path never reaches an Image: `build` maps it out of any debug information.
+`create` refuses an existing directory, a directory inside the repository, and an archive whose sha256 is not the
+pin's. It records what it made the tree from (`.p2nux-tree`) and the sha256 of every upstream file
+(`.p2nux-manifest`). Every path an owned file is written, removed or read through is checked first: none may leave
+its tree or the repository.
 
-`symdiff OUT_A OUT_B --allow J` holds one build's symbols to another's, except what an allow-list names; `ledger`
-reports bytes per subsystem.
+`build` refuses:
+- a tree `create` did not make, or one whose recorded inputs are no longer the repository's;
+- an upstream file that differs from what `create` recorded (fold the edit into a layer and make a new tree;
+  `--dev-tree` builds it anyway, records the changed files, and never counts as a match);
+- owned files that differ from the repository's (`sync` reinstalls them);
+- a toolchain whose version lines are not the pin's, and a configuration `olddefconfig` would change.
+
+Each run writes a new directory, never an existing one (`--out` must be absent or empty). Its `RESULT.json` says
+whether it built, and if not, the stage at which it stopped. A run that built also records the repository commit and
+its uncommitted changes, every input's hash, the builder's own hash, the toolchain's binaries' hashes, the KBUILD
+pins, the warning count and the Image's sha256, compared with the identity's `expect`. A mismatch exits 2. The
+tree's own path never reaches an Image: `build` maps it out of any debug information. A file added to a tree after
+`create` is not seen. It reaches a build only through a recorded file (a Makefile, a Kconfig, an `#include`), or
+by shadowing a header.
+
+`symdiff OUT_A OUT_B --allow J` holds one build's symbols to another's, except what an allow-list names. It
+compares names, types and sizes, not instructions, and refuses an empty or malformed symbol list. `ledger` reports
+bytes per subsystem.
 
 ## Change a layer
 
@@ -47,7 +62,8 @@ python3 tools/kernel-layers.py create DIR --upto LAYER     # a tree of the layer
 
 `fold` applies the change at LAYER and replays every later layer on top. A change to lines a later layer writes does
 not apply at LAYER and is refused, naming the layer it belongs in; nothing is written unless the whole series ends at
-the edited tree. A layer may create only owned files.
+the edited tree. A layer may create only owned files, and carries contents only: a mode or symlink change is
+refused. The archive is checked against the pin before any of these extract it; `--pristine DIR` takes DIR as given.
 
 ## Move to a new kernel release
 

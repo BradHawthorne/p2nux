@@ -10,7 +10,8 @@ On a Linux host (measured on Ubuntu 24.04, x86-64, host GCC 13.3):
 
 ```bash
 sudo apt-get install -y build-essential flex bison gawk texinfo zlib1g-dev curl
-toolchain/build.sh                     # about 9 minutes on 16 cores; installs into $P2NUX_BUILD/toolchain
+toolchain/build.sh --paths             # the paths it will use, checked; nothing fetched or built
+toolchain/build.sh                     # about 9 minutes with 32 jobs; installs into $P2NUX_BUILD/toolchain
 ```
 
 `$P2NUX_BUILD` defaults to `~/p2linux-build`. A first argument chooses another install prefix, which must be outside

@@ -159,5 +159,41 @@ class Layers(unittest.TestCase):
         self.assertEqual(L.owned_check(series, owned), [])
 
 
+class Pristine(unittest.TestCase):
+    def test_the_pinned_archive_is_checked_before_it_is_extracted(self):
+        from unittest import mock
+        import tarfile
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp) / "wrong.tar"
+            with tarfile.open(archive, "w") as tf:
+                tf.addfile(tarfile.TarInfo("linux/x"))
+            (Path(tmp) / "x").mkdir()
+            with mock.patch.object(L.KT, "load", return_value={"archive": str(archive), "sha256": "0" * 64}):
+                with self.assertRaises(SystemExit):
+                    L.pristine_dir(None, Path(tmp) / "x")
+            self.assertEqual(list((Path(tmp) / "x").iterdir()), [])
+
+
+class Toolchain(unittest.TestCase):
+    """toolchain/build.sh --paths: the guard that runs before anything is fetched or removed."""
+
+    def paths(self, workspace, *prefix):
+        env = dict(__import__("os").environ, P2NUX_BUILD=str(workspace))
+        return subprocess.run(["bash", str(L.REPO / "toolchain/build.sh"), "--paths", *map(str, prefix)], env=env,
+                              capture_output=True, text=True).returncode
+
+    def test_paths_outside_the_repository_pass(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(self.paths(tmp), 0)
+            self.assertEqual(self.paths(tmp, Path(tmp) / "tc"), 0)
+
+    def test_the_repository_its_inside_and_overlaps_are_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for workspace, prefix in ((L.REPO, ()), (L.REPO / "ws", ()), (tmp, (L.REPO,)), (tmp, (L.REPO.parent,)),
+                                      (tmp, ("/",)), (tmp, (tmp,)), (tmp, (Path(tmp) / "toolchain-build",)),
+                                      (tmp, (Path(tmp) / "sources/x",)), ("/", ())):
+                self.assertEqual(self.paths(workspace, *prefix), 1, (workspace, prefix))
+
+
 if __name__ == "__main__":
     unittest.main()

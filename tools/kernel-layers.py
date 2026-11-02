@@ -146,9 +146,10 @@ def pristine_dir(arg, tmp):
     if arg:
         return Path(arg)
     pin = KT.load(REPO / KT.pin_rel(KT.RepoView()))
+    archive = KT.checked_archive(pin)
     out = Path(tmp) / "pristine"
     out.mkdir()
-    KT.extract_archive(KT.paths.expand(pin["archive"]), out)
+    KT.extract_archive(archive, out)
     return out
 
 
@@ -167,36 +168,9 @@ def cmd_verify(args):
 
 
 def cmd_create(args):
-    series = load_series()
-    names = [layer["name"] for layer in series["layers"]]
-    if args.upto not in names:
-        raise SystemExit(f"no layer {args.upto}; the layers are {', '.join(names)}")
-    dest = Path(args.dest).resolve()
-    if dest.exists():
-        raise SystemExit(f"refusing: {dest} exists")
     view = KT.RepoView()
-    pin = view.json(KT.pin_rel(view))
-    archive = KT.paths.expand(pin["archive"])
-    if KT.file_sha(archive) != pin["sha256"]:
-        raise SystemExit("archive digest differs from the pin")
-    dest.mkdir(parents=True)
-    KT.extract_archive(archive, dest)
-    keep = set()
-    for layer, patch in zip(series["layers"], layer_patches(series)):
-        if patch.strip():
-            apply(patch, dest)
-        keep |= set(layer.get("owned", []))
-        if layer["name"] == args.upto:
-            break
-    rows = [row for row in KT.load(KT.OWNED)["files"] if row["destination"] in keep]
-    for row in rows:
-        dst = dest / row["destination"]
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        dst.write_bytes(KT.lf(view.read(row["source"])))
-        dst.chmod(int(row["mode"], 8))
-    (dest / ".p2nux-owned").write_text("\n".join(sorted(keep)) + "\n")
-    (dest / ".p2nux-tree").write_text(json.dumps({"repo_inputs": "working-tree", "upto": args.upto}) + "\n")
-    print(f"created {dest}: layers through {args.upto}, {len(rows)} owned files")
+    dest, _pin, parts, changed = KT.make_tree(args.dest, view, upto=args.upto)
+    print(f"created {dest}: layers through {args.upto} ({len(parts)}), {len(changed)} owned files")
     return 0
 
 
@@ -302,7 +276,7 @@ def fold(pristine, wanted_files, series, patches, layer_name, work):
 def rebase_start(old_pristine, new_pristine, series, patches, work):
     """WORK set up: the series on old_pristine (branch `series`), and branch `rebase` holding new_pristine's copy of
     the same files, onto which rebase_continue replays the layers."""
-    work = Path(work)
+    work = KT.outside_repo(work, "rebase work directory")
     if work.exists():
         raise SystemExit(f"refusing: {work} exists (to resume, use rebase --continue)")
     names = [layer["name"] for layer in series["layers"]]
@@ -355,6 +329,11 @@ def cmd_fold(args):
     with tempfile.TemporaryDirectory() as tmp:
         pristine = pristine_dir(args.pristine, tmp)
         changed = changed_upstream(pristine, args.tree, owned_dests, owned["exclude_from_tree"])
+        # a layer is a patch of file contents: a mode or symlink change would be lost in the fold, so it is refused
+        for rel in changed:
+            p, q = pristine / rel, Path(args.tree) / rel
+            if p.is_symlink() or q.is_symlink() or (p.exists() and (p.stat().st_mode & 0o777) != (q.stat().st_mode & 0o777)):
+                raise SystemExit(f"{rel}: a mode or symlink change; fold carries file contents only")
         wanted = {rel: (Path(args.tree) / rel).read_bytes() for rel in changed}
         # a file the series changes that the tree has back at pristine: the change is its return to pristine
         carried = {f for p in patches for f in touched(p)} - NOT_CARRIED - owned_dests - set(changed)

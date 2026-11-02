@@ -6,10 +6,13 @@
 # each from its release archive, checked by sha256 before it is used.
 #
 #   toolchain/build.sh [PREFIX]
+#   toolchain/build.sh --paths [PREFIX]     check and print the paths it would use; fetch and build nothing
 #
 # PREFIX defaults to $P2NUX_BUILD/toolchain ($P2NUX_BUILD defaults to ~/p2linux-build). Sources are cached in
 # $P2NUX_BUILD/sources and built in $P2NUX_BUILD/toolchain-build, which is emptied first. The tools are then
-# PREFIX/bin/arm-uclinuxfdpiceabi-*, the prefix the build tools take as CROSS_COMPILE.
+# PREFIX/bin/arm-uclinuxfdpiceabi-*, the prefix the build tools take as CROSS_COMPILE. Every path is made absolute
+# and checked before anything is fetched or removed: none may be the repository or inside it, and PREFIX may not
+# hold the sources or the work directory, nor lie inside either.
 #
 # The stages and their options follow jserv/cortexm-linux's build.sh at commit ca26c0a, which built the toolchain
 # this project was first pinned on, and this recipe must keep building the same code (docs/toolchain.md). Its four
@@ -24,8 +27,11 @@ GCC=gcc-16.1.0
 LINUX=linux-7.0
 UCLIBC=uClibc-ng-1.0.57
 
-HERE=$(cd "$(dirname "$0")" && pwd)
-BUILD=${P2NUX_BUILD:-$HOME/p2linux-build}
+PATHS_ONLY=
+if [ "${1:-}" = --paths ]; then PATHS_ONLY=1; shift; fi
+HERE=$(cd "$(dirname "$0")" && pwd -P)
+REPO=$(dirname "$HERE")
+BUILD=$(realpath -m "${P2NUX_BUILD:-$HOME/p2linux-build}")
 PREFIX=$(realpath -m "${1:-$BUILD/toolchain}")
 SOURCES=$BUILD/sources
 WORK=$BUILD/toolchain-build
@@ -61,7 +67,19 @@ fetch() {
 	echo "$sha  $SOURCES/$name" | sha256sum -c --quiet - || { say "$name: sha256 differs from the recipe"; exit 1; }
 }
 
-case "$PREFIX" in "$HERE"/*|"$(dirname "$HERE")"/*) say "refusing: PREFIX is inside the repository"; exit 1;; esac
+# within A B: A is B or lies inside it
+within() { [ "$2" = / ] && return 0; case "$1/" in "$2"/*) return 0;; esac; return 1; }
+for v in BUILD PREFIX SOURCES WORK; do
+	if within "${!v}" "$REPO" || within "$REPO" "${!v}"; then
+		say "refusing: $v (${!v}) is the repository, inside it, or holds it; builds live outside it"; exit 1
+	fi
+done
+for v in SOURCES WORK; do
+	if within "$PREFIX" "${!v}" || within "${!v}" "$PREFIX"; then
+		say "refusing: PREFIX ($PREFIX) and $v (${!v}) overlap"; exit 1
+	fi
+done
+if [ -n "$PATHS_ONLY" ]; then printf 'BUILD=%s\nPREFIX=%s\nSOURCES=%s\nWORK=%s\n' "$BUILD" "$PREFIX" "$SOURCES" "$WORK"; exit 0; fi
 mkdir -p "$SOURCES"
 while read -r name url sha; do [ -n "$name" ] && fetch "$name" "$url" "$sha"; done <<<"$ARCHIVES"
 rm -rf "$WORK" && mkdir -p "$WORK" "$PREFIX"
