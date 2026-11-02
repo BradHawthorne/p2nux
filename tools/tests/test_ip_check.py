@@ -70,8 +70,12 @@ class Publication(unittest.TestCase):
         for line in ("the passphrase is set at first boot", "password = ask", "12:34:56 elapsed",
                      "fe80::1:2:3:4", "sha256 0a:1b", "the ssid: <your network>", "ssid=$1",
                      "binutils 2.46.0.20260210", "version 1.2.3", "bind 0.0.0.0 and 127.0.0.1",
-                     "example 192.0.2.10", "/home/someone/build", "ls /home/ on any host"):
+                     "example 192.0.2.10", "/home/someone/build", "ls /home/ on any host",
+                     "(datasheet 12.7.3.8)", "see section 4.1.2.3", "§ 10.6.1.2"):
             self.assertEqual(IP.publication_problems("a.md", line + "\n"), [], line)
+
+    def test_a_section_number_not_cited_as_one_is_still_an_address(self):
+        self.assertEqual(IP.publication_problems("a.md", "the value, 12.7." + "2.2\n"), ["a.md:1: an IPv4 address"])
 
     def test_the_workspace_by_its_name_is_not(self):
         self.assertEqual(IP.publication_problems("a.md", "~/p2linux-build and $HOME/p2linux-build\n"), [])

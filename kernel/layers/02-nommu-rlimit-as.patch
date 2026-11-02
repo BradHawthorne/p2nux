@@ -1,0 +1,84 @@
+diff --git a/mm/nommu.c b/mm/nommu.c
+index f6550b54e8d9c5a7191a9d28b4d79b6386bbdd49..920f4e6e92c46565701baec1062f809f7c6824e8 100644
+--- a/mm/nommu.c
++++ b/mm/nommu.c
+@@ -591,6 +591,16 @@ static void cleanup_vma_from_mm(struct vm_area_struct *vma)
+ 	}
+ }
+ 
++/*
++ * RLIMIT_AS: the pages a process may have mapped. mm->total_vm counts every
++ * VMA's pages, shared ones included, as the vsize in /proc/<pid>/stat does,
++ * so the limit means here what it means with an MMU.
++ */
++static bool nommu_may_expand(struct mm_struct *mm, unsigned long npages)
++{
++	return mm->total_vm + npages <= rlimit(RLIMIT_AS) >> PAGE_SHIFT;
++}
++
+ /*
+  * delete a VMA from its owning mm_struct and address space
+  */
+@@ -608,6 +618,7 @@ static int delete_vma_from_mm(struct vm_area_struct *vma)
+ 
+ 	/* remove from the MM's tree and list */
+ 	vma_iter_clear(&vmi);
++	vma->vm_mm->total_vm -= vma_pages(vma);
+ 	return 0;
+ }
+ /*
+@@ -1043,6 +1054,9 @@ unsigned long do_mmap(struct file *file,
+ 	addr = 0;
+ 	len = PAGE_ALIGN(len);
+ 
++	if (!nommu_may_expand(current->mm, len >> PAGE_SHIFT))
++		return -ENOMEM;
++
+ 	/* we've determined that we can make the mapping, now translate what we
+ 	 * now know into VMA flags */
+ 	vm_flags |= determine_vm_flags(file, prot, flags, capabilities);
+@@ -1193,8 +1207,6 @@ unsigned long do_mmap(struct file *file,
+ 	/* okay... we have a mapping; now we have to register it */
+ 	result = vma->vm_start;
+ 
+-	current->mm->total_vm += len >> PAGE_SHIFT;
+-
+ share:
+ 	BUG_ON(!vma->vm_region);
+ 	vma_iter_config(&vmi, vma->vm_start, vma->vm_end);
+@@ -1205,6 +1217,7 @@ share:
+ 
+ 	setup_vma_to_mm(vma, current->mm);
+ 	current->mm->map_count++;
++	current->mm->total_vm += vma_pages(vma);
+ 	/* add the VMA to the tree */
+ 	vma_iter_store_new(&vmi, vma);
+ 
+@@ -1428,6 +1441,7 @@ static int vmi_shrink_vma(struct vma_iterator *vmi,
+ 			return -ENOMEM;
+ 		vma->vm_start = to;
+ 	}
++	vma->vm_mm->total_vm -= (to - from) >> PAGE_SHIFT;
+ 
+ 	/* cut the backing region down to size */
+ 	region = vma->vm_region;
+@@ -1601,6 +1615,10 @@ static unsigned long do_mremap(unsigned long addr,
+ 	if (new_len > vma->vm_region->vm_end - vma->vm_region->vm_start)
+ 		return (unsigned long) -ENOMEM;
+ 
++	if (new_len > old_len &&
++	    !nommu_may_expand(current->mm, (new_len - old_len) >> PAGE_SHIFT))
++		return (unsigned long) -ENOMEM;
++
+ 	/*
+ 	 * All checks complete - do it. The VMA tree must cover the new extent:
+ 	 * a range given up but left in the tree still points at this VMA, and
+@@ -1618,6 +1636,8 @@ static unsigned long do_mremap(unsigned long addr,
+ 		vma->vm_end = vma->vm_start + new_len;
+ 		vma_iter_store_overwrite(&vmi, vma);
+ 	}
++	current->mm->total_vm += new_len >> PAGE_SHIFT;
++	current->mm->total_vm -= old_len >> PAGE_SHIFT;
+ 	return vma->vm_start;
+ }
+ 

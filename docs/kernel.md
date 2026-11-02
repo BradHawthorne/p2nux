@@ -12,9 +12,14 @@ fresh tree on any host with the pinned toolchain.
 | [kernel/tree/owned-files.json](../kernel/tree/owned-files.json) | the owned files: repository path, tree path, mode |
 | [kernel/identities/](../kernel/identities/) | one `<name>.json` and `<name>.config` per build: the configuration, the KBUILD pins, the expected hash |
 
-Today the series is empty: the tree is mainline as released (layer 0), and its one identity, `mainline-mps2`, is
-mainline's own `mps2_defconfig` for Arm's Cortex-M boards. The RP2350's support arrives as layers, the SoC core
-first.
+The series holds layer 1 today ([layers.md](layers.md)): two mainline no-MMU fixes (01-02), the RP2350 SoC core (03)
+and its USB device controller, the console (04). Each identity names the layers it is built on (`upto`; absent, the
+whole series), and `build` refuses a tree of other layers:
+
+| Identity | Layers | What |
+| --- | --- | --- |
+| `mainline-mps2` | 0: none | mainline as released, with its own `mps2_defconfig` for Arm's Cortex-M boards |
+| `rp2350-layer1` | 01-04 | the Fruit Jam's xipImage, read in place from flash |
 
 ## Build
 
@@ -23,7 +28,9 @@ B=${P2NUX_BUILD:-~/p2linux-build}; mkdir -p $B
 curl -fL -o $B/linux-7.3.1.tar.xz https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.1.tar.xz
 echo "fa595aad93734f829c963c2a90ef7c3673224fd7fdae7b49406e397cde2de231  $B/linux-7.3.1.tar.xz" | sha256sum -c
 python3 tools/kernel-tree.py create $B/linux-7.3.1-work          # the archive, the layers, the owned files
-python3 tools/kernel-tree.py build  $B/linux-7.3.1-work mainline-mps2   # a new $B/out/mainline-mps2/<UTC time>/
+python3 tools/kernel-tree.py build  $B/linux-7.3.1-work rp2350-layer1   # a new $B/out/rp2350-layer1/<UTC time>/
+python3 tools/kernel-tree.py create $B/linux-7.3.1-l0 --upto 0   # layer 0: the archive alone
+python3 tools/kernel-tree.py build  $B/linux-7.3.1-l0 mainline-mps2
 ```
 
 `create` refuses an existing directory, a directory inside the repository, and an archive whose sha256 is not the

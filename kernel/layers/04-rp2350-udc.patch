@@ -1,0 +1,52 @@
+diff --git a/drivers/usb/gadget/udc/Kconfig b/drivers/usb/gadget/udc/Kconfig
+index 7ddbc2606686a854349137613d91290144104bad..b951fae962f3fd90ea476bf1f5950e2db8866ac3 100644
+--- a/drivers/usb/gadget/udc/Kconfig
++++ b/drivers/usb/gadget/udc/Kconfig
+@@ -449,5 +449,37 @@ config USB_DUMMY_HCD
+ 
+ # NOTE:  Please keep dummy_hcd LAST so that "real hardware" appears
+ # first and will be selected by default.
++
++# --- Fruit Jam / RP2350 UDC ---
++config USB_UDC_RP2350
++	bool "Fruit Jam / RP2350 USB Device Controller"
++	depends on SOC_RP2350 && USB_GADGET && OF
++	help
++	  UDC for Adafruit Fruit Jam (RP2350B Cortex-M33). EP0 DATA/STATUS
++	  buf_ctrl, bulk IN/OUT, and interrupt IN for CDC ACM (g_serial).
++	  Do not enable USB host controllers.
++# --- end Fruit Jam UDC ---
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
+ 
+ endmenu
+diff --git a/drivers/usb/gadget/udc/Makefile b/drivers/usb/gadget/udc/Makefile
+index 1b9b1a4f9c574839cb7de363610abe4331575130..705281bc3c27e19e597c503ec034db740f689f76 100644
+--- a/drivers/usb/gadget/udc/Makefile
++++ b/drivers/usb/gadget/udc/Makefile
+@@ -38,3 +38,5 @@ obj-$(CONFIG_USB_ASPEED_UDC)	+= aspeed_udc.o
+ obj-$(CONFIG_USB_BDC_UDC)	+= bdc/
+ obj-$(CONFIG_USB_MAX3420_UDC)	+= max3420_udc.o
+ obj-$(CONFIG_USB_CDNS2_UDC)	+= cdns2/
++# Fruit Jam / RP2350 UDC
++obj-$(CONFIG_USB_UDC_RP2350)	+= udc-rp2350.o

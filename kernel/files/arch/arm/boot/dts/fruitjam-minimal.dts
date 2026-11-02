@@ -1,0 +1,196 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Copyright (C) 2026 Bradley Hawthorne
+/dts-v1/;
+
+/ {
+	#address-cells = <1>;
+	#size-cells = <1>;
+	model = "Adafruit Fruit Jam p2nux";
+	compatible = "adafruit,fruit-jam";
+
+	chosen {
+		bootargs = "earlycon=pl011,0x40070000,3000000n8 console=ttyAMA0,3000000n8 console=ttyFJ0 root=mtd:userland rootfstype=romfs init=/init";
+		stdout-path = "serial0:3000000n8";
+		/*
+		 * A slot for the boot seed, not a seed: tools/embed-fruitjam-dtb.py turns this property into
+		 * FDT_NOP tokens in the stub's copy, and only a successful TRNG collection writes an "rng-seed"
+		 * property back in its place (its name is this name's suffix). Anything reading this DTS as is
+		 * sees an unknown vendor property and credits nothing.
+		 */
+		p2nux,slot-rng-seed = [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+				       00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00];
+		/*
+		 * The Image slot's SHA-256, measured by the stub at every boot: zeros here, and the stub
+		 * writes the digest of the slot's length word and Image - the bytes of Image.flash - over them before
+		 * the handoff. The kernel reports it at boot; zeros at boot mean the stub did not measure.
+		 */
+		p2nux,image-sha256 = [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+				      00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00];
+		/*
+		 * The userland's own slot, named inert. The stub writes the initrd's addresses into these and,
+		 * only when the slot holds a cpio, points each name at its suffix, so Linux reads "linux,initrd-start"
+		 * and "linux,initrd-end"; with an erased slot they stay vendor properties Linux ignores (the seed
+		 * slot's device). The digest is measured as the Image's is: zeros mean no slot, or not measured.
+		 */
+		p2nux,slot-linux,initrd-start = <0>;
+		p2nux,slot-linux,initrd-end = <0>;
+		p2nux,initrd-sha256 = [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+				       00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00];
+		/*
+		 * The boot's timeline, TIMER0's microseconds since the reset at each of the stub's phases - main,
+		 * clocks, psram, image, initrd, seed, measured, dtb - which the stub writes over these zeros. The kernel's
+		 * clock is the same counter, so the kernel reports these beside its own milestones.
+		 */
+		p2nux,boot-timeline = <0 0 0 0 0 0 0 0>;
+	};
+
+	memory@11000000 {
+		device_type = "memory";
+		reg = <0x11000000 0x00800000>;
+	};
+
+	/*
+	 * What a fault leaves the next boot: pstore's ramoops mirrors the console into SRAM that a watchdog
+	 * reset leaves alone, the whole region one console zone; the dev stub prints it after a captured fault and the
+	 * next kernel serves it as pstore's console-ramoops-0. It is not the kernel's RAM, so no-map reserves nothing
+	 * in memblock. asm/rp2350_fault_record.h and tools/fruitjam-resource-map.py hold the address.
+	 */
+	reserved-memory {
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges;
+
+		ramoops@2007bc00 {
+			compatible = "ramoops";
+			reg = <0x2007bc00 0x400>;
+			console-size = <0x400>;
+			no-map;
+		};
+	};
+
+	/*
+	 * The userland slot's payload, after its length word, read in place as an MTD ROM map; its romfs
+	 * is the root (bootargs' root=mtd:userland), and a program's text runs from it. physmap maps a power of two, so
+	 * the map is the slot's first 4 MiB; a larger image would start the slot on its own power-of-two boundary and
+	 * read its length from romfs's superblock.
+	 */
+	userland@10900004 {
+		compatible = "mtd-rom";
+		reg = <0x10900004 0x00400000>;
+		bank-width = <4>;
+		linux,mtd-name = "userland";
+	};
+
+	/* ARMv7-M architectural; present on RP2350 M33 */
+	nvic: interrupt-controller@e000e100 {
+		compatible = "arm,armv7m-nvic";
+		interrupt-controller;
+		#interrupt-cells = <1>;
+		reg = <0xe000e100 0xc00>;
+	};
+
+	systick: timer@e000e010 {
+		compatible = "arm,armv7m-systick";
+		reg = <0xe000e010 0x10>;
+		/* SDK TICK_PROC0: 1 MHz; Linux selects external SysTick clock. */
+		clock-frequency = <1000000>;
+		status = "okay";
+	};
+
+	/* RP2350 TIMER0 alarm 0; ordinary NVIC IRQ, inherited SDK 1 MHz tick. */
+	timer0: timer@400b0000 {
+		compatible = "raspberrypi,rp2350-timer";
+		reg = <0x400b0000 0x4000>; /* includes atomic SET/CLR aliases */
+		interrupt-parent = <&nvic>;
+		interrupts = <0>;
+		clock-frequency = <1000000>;
+		status = "okay";
+	};
+
+	uartclk: uartclk {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <324000000>;
+	};
+
+	/*
+	 * clk_sys, the cores' clock, as the stub sets it (clocks_324.c): the kernel's delays count its cycles
+	 * (rp2350_cycle_delay). clk_peri, uartclk above, follows it today; the tuning pass may part them.
+	 */
+	sysclk: sysclk {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <324000000>;
+		clock-output-names = "clk_sys";
+	};
+
+	/* RP2350 UART0 — PL011-class; pins muxed by stub before jump */
+	serial0: uart@40070000 {
+		compatible = "arm,pl011", "arm,primecell";
+		reg = <0x40070000 0x1000>;
+		interrupt-parent = <&nvic>;
+		interrupts = <33>; /* UART0_IRQ (the SDK's intctrl.h) */
+		clocks = <&uartclk>, <&uartclk>;
+		clock-names = "uartclk", "apb_pclk";
+		status = "okay";
+	};
+
+	/*
+	 * RP2350 UART1: the ESP32-C6's recovery UART (GPIO8 TX to its RXD0, GPIO9 RX from its TXD0; no RTS/CTS, no
+	 * auto-reset wiring). Out of reset and muxed by machine init before this probe reads its ID registers; ttyAMA1,
+	 * never a console - the C6's maintenance tools open it.
+	 */
+	serial1: uart@40078000 {
+		compatible = "arm,pl011", "arm,primecell";
+		reg = <0x40078000 0x1000>;
+		interrupt-parent = <&nvic>;
+		interrupts = <34>; /* UART1_IRQ (the SDK's intctrl.h) */
+		clocks = <&uartclk>, <&uartclk>;
+		clock-names = "uartclk", "apb_pclk";
+		status = "okay";
+	};
+
+	hstx: hstx@400c0000 {
+		compatible = "raspberrypi,rp2350-hstx";
+		reg = <0x400c0000 0x100>, <0x50600000 0x8>;
+		reg-names = "ctrl", "fifo";
+		interrupt-parent = <&nvic>;
+		interrupts = <10>; /* DMA_IRQ_0: the scanout's frame interrupt */
+		status = "okay";
+	};
+
+	/* DMA_IRQ_1 is 11 in the RP2350 intctrl (pico-sdk hardware/regs/intctrl.h). The scanout keeps DMA_IRQ_0. */
+	sdma: sdma@50000000 {
+		compatible = "fruitjam,sd-dma";
+		reg = <0x50000000 0x480>;
+		interrupt-parent = <&nvic>;
+		interrupts = <11>; /* DMA_IRQ_1: a CMD18 block's completion */
+		status = "okay";
+	};
+
+	usbd: usb@50110000 {
+		compatible = "raspberrypi,rp2350-usbd";
+		reg = <0x50110000 0x10000>, <0x50100000 0x1000>;
+		reg-names = "regs", "dpram";
+		interrupt-parent = <&nvic>;
+		interrupts = <14>; /* USBCTRL_IRQ RP2350 */
+		status = "okay";
+	};
+
+	/* the TRNG as the kernel's hwrng (rp2350-rng.c), woken by its interrupt (AD-27) */
+	trng: rng@400f0000 {
+		compatible = "raspberrypi,rp2350-trng";
+		reg = <0x400f0000 0x200>;
+		interrupt-parent = <&nvic>;
+		interrupts = <39>; /* TRNG_IRQ: EHR_VALID and the tests' errors (the SDK's intctrl.h) */
+		status = "okay";
+	};
+
+	/* RP2350 POWMAN's always-on timer: the real-time clock (rtc-rp2350), kept while the power is held */
+	rtc: rtc@40100000 {
+		compatible = "raspberrypi,rp2350-aon-timer";
+		reg = <0x40100000 0x100>;
+		status = "okay";
+	};
+
+};

@@ -1,0 +1,14 @@
+{
+  "_doc": "Layer 1 on the Fruit Jam: the RP2350 SoC core and its USB-CDC console (layers 01-04), an xipImage read in place from flash, with a romfs root from the userland slot. The config is the reference bench's, through olddefconfig on these layers, networking off, SysRq on; it booted to a shell on 2026-11-02 (docs/layers.md).",
+  "upto": "04-rp2350-udc",
+  "config": "kernel/identities/rp2350-layer1.config",
+  "kbuild": {
+    "KBUILD_BUILD_TIMESTAMP": "p2nux profile build",
+    "KBUILD_BUILD_VERSION": "1",
+    "KBUILD_BUILD_USER": "p2nux",
+    "KBUILD_BUILD_HOST": "fruitjam"
+  },
+  "expect": {
+    "image_sha256": "4cb0a3a969512a88ebdb421d908dc115e5702c4b9d2e9ff962165a9e8696e78b"
+  }
+}

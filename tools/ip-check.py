@@ -15,7 +15,8 @@ Documentation and data files are covered by LICENSE.
 Publication, every file and every commit: no workstation home directory, no secret (a private key, a password or
 passphrase, an SSID, a bearer or access token), no network address (an IPv4 address, a MAC address), and no binary
 file. Reports name the file, line and kind, never the matched value. A test fixture uses the placeholder `someone`
-(as in /home/someone/) or the documentation addresses (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24).
+(as in /home/someone/) or the documentation addresses (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24). A number cited
+as a datasheet's section ("datasheet 12.7.3.8") is not an address.
 
     python3 tools/ip-check.py
 
@@ -46,6 +47,8 @@ SECRETS = [
     ("a MAC address", re.compile(r"(?<![0-9A-Fa-f:])([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}(?![0-9A-Fa-f:])")),
 ]
 IPV4 = re.compile(r"(?<![\w.])((?:\d{1,3}\.){3}\d{1,3})(?![\w.])")
+# A datasheet's section number has an address's shape ("datasheet 12.7.3.8"): one cited as such is not an address.
+SECTION = re.compile(r"(?:datasheet|section|§)\s*$", re.I)
 DOC_NETS = ("192.0.2.", "198.51.100.", "203.0.113.")
 
 
@@ -90,7 +93,7 @@ def publication_problems(rel, text):
         if any(PLACEHOLDER not in m.groups() for m in HOME.finditer(line)):
             problems.append(f"{rel}:{n}: a workstation's home directory")
         problems += [f"{rel}:{n}: {what}" for what, pattern in SECRETS if pattern.search(line)]
-        if any(address(m.group(1)) for m in IPV4.finditer(line)):
+        if any(address(m.group(1)) and not SECTION.search(line[:m.start()]) for m in IPV4.finditer(line)):
             problems.append(f"{rel}:{n}: an IPv4 address")
     return problems
 

@@ -1,0 +1,38 @@
+diff --git a/mm/nommu.c b/mm/nommu.c
+index 498e01ee40b0565f1cbfee5983c5c4785163d773..f6550b54e8d9c5a7191a9d28b4d79b6386bbdd49 100644
+--- a/mm/nommu.c
++++ b/mm/nommu.c
+@@ -1573,6 +1573,7 @@ static unsigned long do_mremap(unsigned long addr,
+ 			unsigned long old_len, unsigned long new_len,
+ 			unsigned long flags, unsigned long new_addr)
+ {
++	VMA_ITERATOR(vmi, current->mm, addr);
+ 	struct vm_area_struct *vma;
+ 
+ 	/* insanity checks first */
+@@ -1600,8 +1601,23 @@ static unsigned long do_mremap(unsigned long addr,
+ 	if (new_len > vma->vm_region->vm_end - vma->vm_region->vm_start)
+ 		return (unsigned long) -ENOMEM;
+ 
+-	/* all checks complete - do it */
+-	vma->vm_end = vma->vm_start + new_len;
++	/*
++	 * All checks complete - do it. The VMA tree must cover the new extent:
++	 * a range given up but left in the tree still points at this VMA, and
++	 * once the VMA is unmapped and freed, at freed memory.
++	 */
++	if (new_len < old_len) {
++		if (vma_iter_clear_gfp(&vmi, vma->vm_start + new_len, vma->vm_end,
++				       GFP_KERNEL))
++			return (unsigned long) -ENOMEM;
++		vma->vm_end = vma->vm_start + new_len;
++	} else if (new_len > old_len) {
++		vma_iter_config(&vmi, vma->vm_start, vma->vm_start + new_len);
++		if (vma_iter_prealloc(&vmi, vma))
++			return (unsigned long) -ENOMEM;
++		vma->vm_end = vma->vm_start + new_len;
++		vma_iter_store_overwrite(&vmi, vma);
++	}
+ 	return vma->vm_start;
+ }
+ 

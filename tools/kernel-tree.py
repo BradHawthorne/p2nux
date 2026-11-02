@@ -7,12 +7,14 @@ The repository is the only source of what changes upstream Linux. The pin is fou
   kernel/tree/linux-*.pin.json        the pinned kernel.org archive and the cross toolchain
   kernel/layers/series.json           the delta: ordered layers, kernel/layers/<name>.patch (tools/kernel-layers.py)
   kernel/tree/owned-files.json        repository files installed whole into the tree (one owner each, LF)
-  kernel/identities/<name>.json       a build: its .config, its KBUILD pins, its expected hashes
+  kernel/identities/<name>.json       a build: the layers it is built on, its .config, its KBUILD pins, its hashes
 
 Commands:
   create DEST                 extract the archive, apply the layers in order, install the owned files, and record
                               every upstream file's hash (DEST must not exist, nor be inside the repository)
   create DEST --commit C      the same, with the repository's inputs taken from commit C
+  create DEST --upto LAYER    the layers through LAYER only (0: none, mainline as released), for an identity built on
+                              a prefix of the series (its "upto")
   sync TREE                   reinstall the owned files into TREE; report what changed
   build TREE IDENTITY [--out DIR] [--no-pins] [--toolchain-bin DIR] [--dev-tree]
                               check the tree against what create recorded, configure, build the Image, and write a new
@@ -50,11 +52,16 @@ RESERVED = {MARKER, INSTALLED, MANIFEST}
 BUILDER = ("tools/kernel-tree.py", "tools/bench/paths.py", "tools/bench/__init__.py")
 
 
+MAINLINE = "0"   # --upto 0, an identity's "upto": "0": layer 0, the archive as released with no layer applied
+
+
 def series_names(view, upto=None):
-    """The series' layer names in order, through UPTO when given."""
+    """The series' layer names in order, through UPTO when given (MAINLINE: none)."""
     names = [layer["name"] for layer in view.json(SERIES_REL)["layers"]]
     if upto is None:
         return names
+    if upto == MAINLINE:
+        return []
     if upto not in names:
         raise SystemExit(f"no layer {upto}; the layers are {', '.join(names)}")
     return names[: names.index(upto) + 1]
@@ -321,7 +328,7 @@ def make_tree(dest, view, upto=None):
 
 def cmd_create(args):
     view = RepoView(resolve_commit(args.commit) if args.commit else None)
-    dest, pin, parts, changed = make_tree(args.dest, view)
+    dest, pin, parts, changed = make_tree(args.dest, view, upto=args.upto)
     print(f"created {dest} from {view.label()}: archive {pin['sha256'][:12]}, {len(parts)} layers "
           f"{delta_sha(parts)[:12]}, {len(changed)} owned files installed")
 
@@ -435,6 +442,11 @@ def build(args, ident, ident_path, out, result):
         raise SystemExit(f"tree was created from commit {view.commit}; identity {args.identity} builds from the working tree")
     pin = view.json(pin_rel(view))
     upto = made.get("upto")
+    # An identity names the layers it is built on ("upto"; absent: the whole series), and a tree of other layers is
+    # refused: a prefix's config on the whole series, or the reverse, builds an Image no one gated.
+    if series_names(view, ident.get("upto")) != series_names(view, upto):
+        raise SystemExit(f"identity {args.identity} is built on the layers through {ident.get('upto') or 'the last'}; "
+                         f"this tree holds those through {upto or 'the last'}; create one with --upto")
     parts = delta(view, upto)
     now = inputs_record(view, pin, parts, upto)
     moved = [k for k in ("archive_sha256", "delta_sha256", "owned_manifest_sha256") if made.get(k) != now[k]]
@@ -688,6 +700,7 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("create"); p.add_argument("dest")
     p.add_argument("--commit", help="take the repository's inputs from this commit")
+    p.add_argument("--upto", help="the layers through this one only (0: none)")
     p.set_defaults(fn=cmd_create)
     p = sub.add_parser("sync"); p.add_argument("tree"); p.add_argument("--check", action="store_true")
     p.add_argument("--commit", help="override the inputs recorded by create (commit or 'working-tree')")

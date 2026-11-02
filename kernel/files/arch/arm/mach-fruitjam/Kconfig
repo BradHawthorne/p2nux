@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Bradley Hawthorne
+#
+# arch/arm/mach-fruitjam: the Fruit Jam machine's options (ARCH_FRUITJAM itself is in arch/arm/Kconfig) and the
+# chip it is built on.
+
+config SOC_RP2350
+	bool
+	select ARCH_NO_EXCLUSIVE_MONITOR
+	select ARMV8M_STACK_LIMIT
+	select TIMER_OF
+	help
+	  The Raspberry Pi RP2350: what is true of the silicon on any RP2350
+	  board. The machine selects it; a driver for one of the chip's blocks
+	  depends on it.
+	  Linux's memory on an RP2350 is PSRAM behind the QMI, which does not
+	  complete load- and store-exclusive. Its cores are Cortex-M33,
+	  ARMv8-M Mainline, with the stack limit registers and a PMSAv8 MPU.
+	  Its TIMER0 keeps the kernel's time (timer-rp2350.c, declared
+	  through the OF timer framework).

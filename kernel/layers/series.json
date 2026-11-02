@@ -1,5 +1,45 @@
 {
-  "_doc": "The kernel delta as an ordered series (tools/kernel-layers.py). Each layer is kernel/layers/<name>.patch, applied in order to the pinned archive, plus the owned files it installs. Owned files that several layers write are listed under 'split': the patches carry them, and the series ends at the repository's copy. Empty: the tree is mainline as released (layer 0).",
-  "layers": [],
+  "_doc": "The kernel delta as an ordered series (tools/kernel-layers.py). Each layer is kernel/layers/<name>.patch, applied in order to the pinned archive, plus the owned files it installs. Owned files that several layers write are listed under 'split': the patches carry them, and the series ends at the repository's copy. Layers 01-02 are mainline fixes the platform needs; 03-04 are layer 1, the RP2350 SoC core and its USB-CDC console (docs/layers.md).",
+  "layers": [
+    {
+      "name": "01-nommu-mremap-vma-tree",
+      "group": "mainline fix",
+      "what": "NOMMU do_mremap() keeps the VMA tree in step with vm_end: a use-after-free in mainline",
+      "upstream": "a fix, to linux-mm, cc stable",
+      "owned": []
+    },
+    {
+      "name": "02-nommu-rlimit-as",
+      "group": "mainline fix",
+      "what": "NOMMU total_vm counted exactly, and RLIMIT_AS checked in mmap and mremap",
+      "upstream": "a feature, to linux-mm",
+      "owned": []
+    },
+    {
+      "name": "03-rp2350-soc",
+      "group": "layer 1",
+      "what": "the RP2350 SoC on v7-M: Kconfig, the machine, TIMER0, the NVIC's priority bits, the Armv8-M stack limit, atomics without the exclusive monitor",
+      "upstream": "the platform series (RFC v1)",
+      "owned": [
+        "arch/arm/boot/dts/fruitjam-minimal.dts",
+        "arch/arm/mach-fruitjam/Kconfig",
+        "arch/arm/mach-fruitjam/Makefile",
+        "arch/arm/mach-fruitjam/fruitjam.c",
+        "arch/arm/mach-fruitjam/rp2350.c",
+        "arch/arm/mach-fruitjam/rp2350.h",
+        "drivers/clocksource/timer-rp2350.c"
+      ]
+    },
+    {
+      "name": "04-rp2350-udc",
+      "group": "layer 1 console",
+      "what": "the RP2350 USB device controller in the gadget framework: the console over USB-CDC (g_serial), for a bench with no UART link",
+      "upstream": "the platform series (RFC v1), its console patch",
+      "owned": [
+        "drivers/usb/gadget/udc/udc-rp2350.c",
+        "drivers/usb/gadget/udc/rp2350_udc_dbuf.h"
+      ]
+    }
+  ],
   "split": []
 }

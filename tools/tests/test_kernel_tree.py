@@ -74,8 +74,8 @@ class Tree(unittest.TestCase):
             os.environ["P2NUX_BUILD"] = self.env
         self.tmp.cleanup()
 
-    def create(self, dest):
-        KT.cmd_create(type("A", (), {"dest": str(dest), "commit": None})())
+    def create(self, dest, upto=None):
+        KT.cmd_create(type("A", (), {"dest": str(dest), "commit": None, "upto": upto})())
 
     def test_a_tree_is_the_archive_the_layers_and_the_owned_files(self):
         tree = self.build / "tree"
@@ -235,6 +235,28 @@ class Tree(unittest.TestCase):
         result = json.loads((self.build / "out2/RESULT.json").read_text())
         self.assertEqual((result["tree_verified"], result["tree_changed"]), (False, ["init/main.c"]))
 
+    def test_layer_0_is_the_archive_with_no_layer_and_no_owned_file(self):
+        tree = self.build / "tree"
+        self.create(tree, upto="0")
+        self.assertEqual((tree / "init/main.c").read_text(), "int a;\nint b;\n")
+        self.assertFalse((tree / "drivers/ours.c").exists())
+
+    def test_an_identity_built_on_other_layers_is_refused(self):
+        tree = self.build / "tree"
+        self.create(tree, upto="0")      # identity t is built on the whole series
+        with self.assertRaises(SystemExit) as stop:
+            KT.cmd_build(self.build_args(tree, self.build / "out"))
+        self.assertIn("create one with --upto", str(stop.exception))
+        spec = json.loads((self.repo / "kernel/identities/t.json").read_text())
+        (self.repo / "kernel/identities/t.json").write_text(json.dumps(dict(spec, upto="01-a")))
+        tree2 = self.build / "tree2"
+        self.create(tree2)               # the whole series, which ends at 01-a: the same layers
+        (tree2 / ".config").write_text("CONFIG_X=y\n")
+        with mock.patch.object(KT.subprocess, "run", side_effect=self.fake_run(compile_rc=1)):
+            with self.assertRaises(SystemExit):
+                KT.cmd_build(self.build_args(tree2, self.build / "out2"))
+        self.assertEqual(json.loads((self.build / "out2/RESULT.json").read_text())["stage"], "compile")
+
     def test_a_tree_whose_inputs_moved_is_refused(self):
         tree = self.build / "tree"
         self.create(tree)
@@ -251,6 +273,7 @@ class Repository(unittest.TestCase):
             spec = json.loads(ident.read_text())
             self.assertTrue((KT.REPO / spec["config"]).is_file(), ident.name)
             self.assertIn("image_sha256", spec["expect"], ident.name)
+            KT.series_names(KT.RepoView(), spec.get("upto"))      # names a layer of the series, or 0
 
 
 if __name__ == "__main__":

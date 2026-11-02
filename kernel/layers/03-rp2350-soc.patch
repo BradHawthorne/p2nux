@@ -1,0 +1,420 @@
+diff --git a/arch/arm/Kconfig b/arch/arm/Kconfig
+index ffbc7f3861315164ad99eaf6dab6a63f22baa8e4..16d6fe2b4adc61c2235233ab975767d88a12fde0 100644
+--- a/arch/arm/Kconfig
++++ b/arch/arm/Kconfig
+@@ -92,7 +92,7 @@ config ARM
+ 	select HAVE_ARCH_KASAN_VMALLOC if HAVE_ARCH_KASAN
+ 	select HAVE_ARCH_KSTACK_ERASE
+ 	select HAVE_ARCH_MMAP_RND_BITS if MMU
+-	select HAVE_ARCH_PFN_VALID
++	select HAVE_ARCH_PFN_VALID if MMU || !ARM_SINGLE_ARMV7M
+ 	select HAVE_ARCH_SECCOMP
+ 	select HAVE_ARCH_SECCOMP_FILTER if AEABI && !OABI_COMPAT
+ 	select HAVE_ARCH_THREAD_STRUCT_WHITELIST
+@@ -121,6 +121,7 @@ config ARM
+ 	select HAVE_KERNEL_GZIP
+ 	select HAVE_KERNEL_LZ4
+ 	select HAVE_KERNEL_LZMA
++	select HAVE_KERNEL_UNCOMPRESSED
+ 	select HAVE_KERNEL_LZO
+ 	select HAVE_KERNEL_XZ
+ 	select HAVE_KPROBES if !XIP_KERNEL && !CPU_ENDIAN_BE32 && !CPU_V7M
+@@ -331,6 +332,25 @@ config ARM_SINGLE_ARMV7M
+ 	select CPU_V7M
+ 	select NO_IOPORT_MAP
+ 
++config ARMV8M_STACK_LIMIT
++	bool
++	depends on CPU_V7M
++	help
++	  The CPU is ARMv8-M Mainline, whose MSPLIM bounds the main stack.
++	  The v7-M entry code and call_with_stack() move the limit with
++	  every switch of kernel stack, to the base of the stack they land
++	  on (the IRQ stack's is irq_stack_limit, since it may be smaller
++	  than THREAD_SIZE), so an overflow is a UsageFault (STKOF) before a
++	  byte below the base is written.
++
++config ARCH_NO_EXCLUSIVE_MONITOR
++	bool
++	depends on !SMP
++	help
++	  The kernel's memory does not complete load- and store-exclusive:
++	  an LDREX/STREX loop there never ends. The atomics, bitops and
++	  cmpxchg take their interrupt-masked uniprocessor forms instead.
++
+ config ARCH_MMAP_RND_BITS_MIN
+ 	default 8
+ 
+@@ -391,6 +411,8 @@ source "arch/arm/mach-exynos/Kconfig"
+ 
+ source "arch/arm/mach-footbridge/Kconfig"
+ 
++source "arch/arm/mach-fruitjam/Kconfig"
++
+ source "arch/arm/mach-gemini/Kconfig"
+ 
+ source "arch/arm/mach-highbank/Kconfig"
+@@ -499,6 +521,20 @@ config ARCH_MPS2
+ 
+ 	  This platform is scheduled for removal in early 2027
+ 
++config ARCH_FRUITJAM
++	bool "Adafruit Fruit Jam (RP2350B / Cortex-M33)"
++	depends on ARM_SINGLE_ARMV7M
++	select ARM_AMBA
++	select SOC_RP2350
++	help
++	  p2nux board: Adafruit Fruit Jam, an RP2350B (Cortex-M33, no MMU)
++	  with 8 MiB of QMI PSRAM. Its code is arch/arm/mach-fruitjam.
++	  Consoles (the device tree's bootargs): the display's tty (ttyFJ0)
++	  and UART0's PL011 (ttyAMA0); dev and lab images also run a shell on
++	  the USB CDC gadget (ttyGS0). Timekeeping, clock events and
++	  sched_clock are the RP2350's TIMER0, its 64-bit count of the 1 MHz
++	  reference.
++
+ # Definitions to make life easier
+ config ARCH_ACORN
+ 	bool
+diff --git a/arch/arm/Makefile b/arch/arm/Makefile
+index 573813ef5e77a00050a7b4fa5802f276bc0c4958..99e0c26244a1adde749e14cc4e566aa12ab3bf9c 100644
+--- a/arch/arm/Makefile
++++ b/arch/arm/Makefile
+@@ -186,6 +186,7 @@ machine-$(CONFIG_ARCH_DIGICOLOR)	+= digicolor
+ machine-$(CONFIG_ARCH_DOVE)		+= dove
+ machine-$(CONFIG_ARCH_EXYNOS)		+= exynos
+ machine-$(CONFIG_ARCH_FOOTBRIDGE)	+= footbridge
++machine-$(CONFIG_ARCH_FRUITJAM)		+= fruitjam
+ machine-$(CONFIG_ARCH_GEMINI)		+= gemini
+ machine-$(CONFIG_ARCH_HIGHBANK)		+= highbank
+ machine-$(CONFIG_ARCH_HISI)		+= hisi
+diff --git a/arch/arm/include/asm/atomic.h b/arch/arm/include/asm/atomic.h
+index f0e3b01afa746d0206fbbb3d5d6102e8c6a337c8..9373b66f70b5819a2c68558caf7081b23c2c423e 100644
+--- a/arch/arm/include/asm/atomic.h
++++ b/arch/arm/include/asm/atomic.h
+@@ -25,12 +25,16 @@
+ #define arch_atomic_read(v)	READ_ONCE((v)->counter)
+ #define arch_atomic_set(v,i)	WRITE_ONCE(((v)->counter), (i))
+ 
+-#if __LINUX_ARM_ARCH__ >= 6
++#if __LINUX_ARM_ARCH__ >= 6 && !defined(CONFIG_ARCH_NO_EXCLUSIVE_MONITOR)
+ 
+ /*
+  * ARMv6 UP and SMP safe atomic ops.  We use load exclusive and
+  * store exclusive to ensure that these are atomic.  We may loop
+  * to ensure that the update happens.
++ *
++ * Without an exclusive monitor on the kernel's memory
++ * (ARCH_NO_EXCLUSIVE_MONITOR) ldrex/strex loops never end: the
++ * IRQ-masked plain read-modify-write below.
+  */
+ 
+ #define ATOMIC_OP(op, c_op, asm_op)					\
+@@ -153,7 +157,7 @@ static inline int arch_atomic_fetch_add_unless(atomic_t *v, int a, int u)
+ }
+ #define arch_atomic_fetch_add_unless		arch_atomic_fetch_add_unless
+ 
+-#else /* ARM_ARCH_6 */
++#else /* ARM_ARCH_6 || CONFIG_ARCH_NO_EXCLUSIVE_MONITOR */
+ 
+ #ifdef CONFIG_SMP
+ #error SMP not supported on pre-ARMv6 CPUs
+diff --git a/arch/arm/include/asm/bitops.h b/arch/arm/include/asm/bitops.h
+index 714440fa2fc6ea846dbbc571050ccb2f4a5fdb75..20beceb5c1084b956ded0fe7dd5361b3332fb9af 100644
+--- a/arch/arm/include/asm/bitops.h
++++ b/arch/arm/include/asm/bitops.h
+@@ -178,9 +178,17 @@ unsigned long _find_next_bit_be(const unsigned long *p, unsigned long size, unsi
+ #ifndef CONFIG_SMP
+ /*
+  * The __* form of bitops are non-atomic and may be reordered.
++ *
++ * Without an exclusive monitor on the kernel's memory
++ * (ARCH_NO_EXCLUSIVE_MONITOR) the variable-nr _##name bitops, ldrex/strex
++ * loops, never end: always the IRQ-masked ____atomic_* form.
+  */
++#ifdef CONFIG_ARCH_NO_EXCLUSIVE_MONITOR
++#define ATOMIC_BITOP(name,nr,p)		____atomic_##name(nr, p)
++#else
+ #define ATOMIC_BITOP(name,nr,p)			\
+ 	(__builtin_constant_p(nr) ? ____atomic_##name(nr, p) : _##name(nr,p))
++#endif
+ #else
+ #define ATOMIC_BITOP(name,nr,p)		_##name(nr,p)
+ #endif
+diff --git a/arch/arm/include/asm/cmpxchg.h b/arch/arm/include/asm/cmpxchg.h
+index 9beb64d3058666a3c6b4077c5c1e0c8272f42af8..d4c4dfd32394bea9f5c1f149fb536528628c2c43 100644
+--- a/arch/arm/include/asm/cmpxchg.h
++++ b/arch/arm/include/asm/cmpxchg.h
+@@ -31,17 +31,17 @@ __arch_xchg(unsigned long x, volatile void *ptr, int size)
+ {
+ 	extern void __bad_xchg(volatile void *, int);
+ 	unsigned long ret;
+-#ifdef swp_is_buggy
++#if defined(swp_is_buggy) || defined(CONFIG_ARCH_NO_EXCLUSIVE_MONITOR)
+ 	unsigned long flags;
+ #endif
+-#if __LINUX_ARM_ARCH__ >= 6
++#if __LINUX_ARM_ARCH__ >= 6 && !defined(CONFIG_ARCH_NO_EXCLUSIVE_MONITOR)
+ 	unsigned int tmp;
+ #endif
+ 
+ 	prefetchw((const void *)ptr);
+ 
+ 	switch (size) {
+-#if __LINUX_ARM_ARCH__ >= 6
++#if __LINUX_ARM_ARCH__ >= 6 && !defined(CONFIG_ARCH_NO_EXCLUSIVE_MONITOR)
+ #ifndef CONFIG_CPU_V6 /* MIN ARCH >= V6K */
+ 	case 1:
+ 		asm volatile("@	__xchg1\n"
+@@ -74,7 +74,7 @@ __arch_xchg(unsigned long x, volatile void *ptr, int size)
+ 			: "r" (x), "r" (ptr)
+ 			: "memory", "cc");
+ 		break;
+-#elif defined(swp_is_buggy)
++#elif defined(swp_is_buggy) || defined(CONFIG_ARCH_NO_EXCLUSIVE_MONITOR)
+ #ifdef CONFIG_SMP
+ #error SMP is not supported on this platform
+ #endif
+@@ -123,8 +123,8 @@ __arch_xchg(unsigned long x, volatile void *ptr, int size)
+ 
+ #include <asm-generic/cmpxchg-local.h>
+ 
+-#if __LINUX_ARM_ARCH__ < 6
+-/* min ARCH < ARMv6 */
++#if __LINUX_ARM_ARCH__ < 6 || defined(CONFIG_ARCH_NO_EXCLUSIVE_MONITOR)
++/* min ARCH < ARMv6, or no exclusive monitor */
+ 
+ #ifdef CONFIG_SMP
+ #error "SMP is not supported on this platform"
+diff --git a/arch/arm/kernel/entry-v7m.S b/arch/arm/kernel/entry-v7m.S
+index 52bacf07ba16da2534ae40e83d1fa4ace6b0ec6f..eda26dbdb277462b690768b7536144d934bb8f0a 100644
+--- a/arch/arm/kernel/entry-v7m.S
++++ b/arch/arm/kernel/entry-v7m.S
+@@ -40,6 +40,18 @@ __irq_entry:
+ 	@ Invoke the IRQ handler
+ 	@
+ 	mov	r0, sp
++#ifdef CONFIG_ARMV8M_STACK_LIMIT
++	@ R2b: the floor moves with the stack. MSPLIM is cleared before sp leaves the stack
++	@ the interrupt arrived on and set to the IRQ stack's floor (irq_stack_limit: the stack may
++	@ be smaller than THREAD_SIZE), where sp is now whether it switched or was already there;
++	@ the floor it had is kept and given back at the exit. Interrupts are masked from
++	@ v7m_exception_entry to the cpsie below, so nothing runs between a clear and its set. r3
++	@ and ip are free here (restored by the ldmia at the exit). MRS and MSR have no assembler
++	@ name for MSPLIM at -march=armv7-m: SYSm 0x0a, MSR's mask 0b10.
++	.inst.w	0xf3ef830a		@ mrs r3, msplim
++	mov	ip, #0
++	.inst.w	0xf38c880a		@ msr msplim, ip
++#endif
+ 	ldr_this_cpu sp, irq_stack_ptr, r1, r2
+ 
+ 	@
+@@ -49,14 +61,28 @@ __irq_entry:
+ 	subs	r2, sp, r0		@ SP above bottom of IRQ stack?
+ 	rsbscs	r2, r2, #THREAD_SIZE	@ ... and below the top?
+ 	movcs	sp, r0
++#ifdef CONFIG_ARMV8M_STACK_LIMIT
++	ldr_this_cpu ip, irq_stack_limit, r1, r2
++	.inst.w	0xf38c880a		@ msr msplim, ip
+ 
++	push	{r0, r3, ip, lr}	@ preserve LR, original SP and its floor (ip pads to 8 bytes)
++#else
+ 	push	{r0, lr}		@ preserve LR and original SP
++#endif
+ 
+ 	@ routine called with r0 = struct pt_regs *
+ 	bl	generic_handle_arch_irq
+ 
++#ifdef CONFIG_ARMV8M_STACK_LIMIT
++	pop	{r0, r3, ip, lr}
++	mov	ip, #0
++	.inst.w	0xf38c880a		@ msr msplim, ip
++	mov	sp, r0
++	.inst.w	0xf383880a		@ msr msplim, r3: back on the stack the interrupt arrived on, its floor again
++#else
+ 	pop	{r0, lr}
+ 	mov	sp, r0
++#endif
+ 
+ 	@
+ 	@ Check for any pending work if returning to user
+@@ -119,7 +145,21 @@ ENTRY(__switch_to)
+ 	mov	r1, r6
+ 	ldmia	r4, {r4 - r12, lr}	@ Load all regs saved previously
+ 	set_current r1, r2
++#ifdef CONFIG_ARMV8M_STACK_LIMIT
++	@ R2b: the kernel stack's own base is its limit (MSPLIM, ARMv8-M). Cleared before the
++	@ stack moves and set after it: a push below the base is then a UsageFault (STKOF) that the
++	@ recorder keeps, before a byte below the base is written. Stacks are THREAD_SIZE (8 KiB)
++	@ aligned, so the base is the new sp with its low 13 bits cleared. gas at -march=armv7-m has
++	@ no name for MSPLIM: .inst.w is MSR, mask 0b10, SYSm 0x0a, Rn r3 (free here).
++	mov	r3, #0
++	.inst.w	0xf383880a		@ msr msplim, r3
++#endif
+ 	mov	sp, ip
++#ifdef CONFIG_ARMV8M_STACK_LIMIT
++	lsr	r3, ip, #(PAGE_SHIFT + THREAD_SIZE_ORDER)
++	lsl	r3, r3, #(PAGE_SHIFT + THREAD_SIZE_ORDER)
++	.inst.w	0xf383880a		@ msr msplim, r3
++#endif
+ 	bx	lr
+ 	.fnend
+ ENDPROC(__switch_to)
+diff --git a/arch/arm/kernel/irq.c b/arch/arm/kernel/irq.c
+index e1993e28a9ecfd80b55b2677253ac582467e6c14..4db3322629c37cb1e76c6742171dd9b74570118b 100644
+--- a/arch/arm/kernel/irq.c
++++ b/arch/arm/kernel/irq.c
+@@ -50,6 +50,10 @@ unsigned long irq_err_count;
+ #ifdef CONFIG_IRQSTACKS
+ 
+ asmlinkage DEFINE_PER_CPU_READ_MOSTLY(u8 *, irq_stack_ptr);
++#ifdef CONFIG_ARMV8M_STACK_LIMIT
++/* the IRQ stack's floor, which the stack guard (MSPLIM) takes on the switch to it: the stack may be smaller than THREAD_SIZE */
++asmlinkage DEFINE_PER_CPU_READ_MOSTLY(u8 *, irq_stack_limit);
++#endif
+ 
+ static void __init init_irq_stacks(void)
+ {
+@@ -68,6 +72,9 @@ static void __init init_irq_stacks(void)
+ 		if (WARN_ON(!stack))
+ 			break;
+ 		per_cpu(irq_stack_ptr, cpu) = &stack[THREAD_SIZE];
++#ifdef CONFIG_ARMV8M_STACK_LIMIT
++		per_cpu(irq_stack_limit, cpu) = stack;
++#endif
+ 	}
+ }
+ 
+diff --git a/arch/arm/lib/call_with_stack.S b/arch/arm/lib/call_with_stack.S
+index 5030d4e8d1267ee006880a61cdaeae7dc154f695..d73e728547f4aceae79103725916ee58b765487e 100644
+--- a/arch/arm/lib/call_with_stack.S
++++ b/arch/arm/lib/call_with_stack.S
+@@ -32,8 +32,26 @@ UNWIND( .save	{fpreg, lr}	)
+ 	push	{fpreg, lr}
+ UNWIND( .setfp	fpreg, sp	)
+ 	mov	fpreg, sp
++#endif
++#ifdef CONFIG_ARMV8M_STACK_LIMIT
++	@ R2b: the floor moves with the stack (MSPLIM, entry-v7m.S has the story): cleared
++	@ before sp leaves this stack, set to the base of the one it lands on. r3 and ip are free, fn
++	@ takes r0 only; the one caller here, do_softirq_own_stack, runs with interrupts off.
++	mov	r3, #0
++	.inst.w	0xf383880a		@ msr msplim, r3
+ #endif
+ 	mov	sp, r2
++#ifdef CONFIG_ARMV8M_STACK_LIMIT
++	ldr_this_cpu r3, irq_stack_ptr, r3, ip
++	cmp	r3, r2			@ this CPU's IRQ stack, which may be smaller than THREAD_SIZE:
++	bne	1f
++	ldr_this_cpu r3, irq_stack_limit, r3, ip	@ its own floor
++	b	2f
++1:	sub	r3, r2, #1		@ any other: r2 is its top, so round from one below to its THREAD_SIZE base
++	lsr	r3, r3, #(PAGE_SHIFT + THREAD_SIZE_ORDER)
++	lsl	r3, r3, #(PAGE_SHIFT + THREAD_SIZE_ORDER)
++2:	.inst.w	0xf383880a		@ msr msplim, r3
++#endif
+ 	mov	r2, r0
+ 	mov	r0, r1
+ 
+@@ -42,7 +60,16 @@ UNWIND( .setfp	fpreg, sp	)
+ #if defined(CONFIG_UNWINDER_FRAME_POINTER) && defined(CONFIG_CC_IS_GCC)
+ 	ldmdb	fp, {fp, sp, pc}
+ #else
++#ifdef CONFIG_ARMV8M_STACK_LIMIT
++	mov	r3, #0
++	.inst.w	0xf383880a		@ msr msplim, r3
++#endif
+ 	mov	sp, fpreg
++#ifdef CONFIG_ARMV8M_STACK_LIMIT
++	lsr	r3, fpreg, #(PAGE_SHIFT + THREAD_SIZE_ORDER)		@ back on the caller's stack: its base again
++	lsl	r3, r3, #(PAGE_SHIFT + THREAD_SIZE_ORDER)
++	.inst.w	0xf383880a		@ msr msplim, r3
++#endif
+ 	pop	{fpreg, pc}
+ UNWIND( .fnend			)
+ #endif
+diff --git a/arch/arm/mm/nommu.c b/arch/arm/mm/nommu.c
+index 040ea43cce32e4cbc6155a67f8cf61c9bb3445b5..7ae750720f7cffbf78a9874f9af9f1b1062a7243 100644
+--- a/arch/arm/mm/nommu.c
++++ b/arch/arm/mm/nommu.c
+@@ -104,6 +104,12 @@ void __init arm_mm_memblock_reserve(void)
+ 
+ static void __init adjust_lowmem_bounds_mpu(void)
+ {
++	/*
++	 * Without CONFIG_ARM_MPU these PMSA helpers are not linked.
++	 * On V7-M, read_cpuid_ext(MMFR0) hits a non-existent SCB offset
++	 * (0xe000ed50) and HardFaults — Fruit Jam sticky after parse_early.
++	 */
++#ifdef CONFIG_ARM_MPU
+ 	unsigned long pmsa = read_cpuid_ext(CPUID_EXT_MMFR0) & MMFR0_PMSA;
+ 
+ 	switch (pmsa) {
+@@ -116,10 +122,12 @@ static void __init adjust_lowmem_bounds_mpu(void)
+ 	default:
+ 		break;
+ 	}
++#endif
+ }
+ 
+ static void __init mpu_setup(void)
+ {
++#ifdef CONFIG_ARM_MPU
+ 	unsigned long pmsa = read_cpuid_ext(CPUID_EXT_MMFR0) & MMFR0_PMSA;
+ 
+ 	switch (pmsa) {
+@@ -132,6 +140,7 @@ static void __init mpu_setup(void)
+ 	default:
+ 		break;
+ 	}
++#endif
+ }
+ 
+ void __init adjust_lowmem_bounds(void)
+diff --git a/arch/arm/mm/proc-v7m.S b/arch/arm/mm/proc-v7m.S
+index d4675603593bb4611e1acb4188fe368187b9f14d..0f4b41048b76437c128a81b7efa65b4c359c70a1 100644
+--- a/arch/arm/mm/proc-v7m.S
++++ b/arch/arm/mm/proc-v7m.S
+@@ -4,6 +4,7 @@
+  *
+  *  Copyright (C) 2008 ARM Ltd.
+  *  Copyright (C) 2001 Deep Blue Solutions Ltd.
++ *  Copyright (C) 2026 Bradley Hawthorne
+  *
+  *  This is the "shell" of the ARMv7-M processor support.
+  */
+@@ -138,6 +139,12 @@ __v7m_setup_cont:
+ 1:	cpsid	i
+ 	/* Calculate exc_ret */
+ 	orr	r10, lr, #EXC_RET_THREADMODE_PROCESSSTACK
++	/*
++	 * FType (bit 4) set: a basic 8-word frame, the only one entry-header
++	 * builds. A boot loader may leave CONTROL.FPCA set, and the SVC would
++	 * then return with 0xffffffed and SP 72 bytes too far.
++	 */
++	orr	r10, r10, #0x10
+ 	ldmia	sp, {r0-r3, r12}
+ 	str	r5, [r12, #11 * 4]	@ restore the original SVC vector entry
+ 	mov	lr, r6			@ restore LR
+diff --git a/drivers/clocksource/Makefile b/drivers/clocksource/Makefile
+index b46376af6b4901a9163a5b94f79a3082e0ab6b9e..c093bc5a29b447cb75c46bbef11f9f901f8cd7e9 100644
+--- a/drivers/clocksource/Makefile
++++ b/drivers/clocksource/Makefile
+@@ -96,3 +96,4 @@ obj-$(CONFIG_EP93XX_TIMER)		+= timer-ep93xx.o
+ obj-$(CONFIG_RALINK_TIMER)		+= timer-ralink.o
+ obj-$(CONFIG_NXP_STM_TIMER)		+= timer-nxp-stm.o
+ obj-$(CONFIG_RTK_SYSTIMER)		+= timer-realtek.o
++obj-$(CONFIG_SOC_RP2350)		+= timer-rp2350.o
+diff --git a/drivers/irqchip/irq-nvic.c b/drivers/irqchip/irq-nvic.c
+index 2191a2b795785b858099bd2af17057c3dd819d63..cae167975e43d56ce63c4647da98357ae2b9cff7 100644
+--- a/drivers/irqchip/irq-nvic.c
++++ b/drivers/irqchip/irq-nvic.c
+@@ -26,7 +26,8 @@
+ 
+ #define NVIC_ISER		0x000
+ #define NVIC_ICER		0x080
+-#define NVIC_IPR		0x400
++/* IPR0 (0xe000e400) is 0x300 above ISER0, the node's base (0xe000e100) */
++#define NVIC_IPR		0x300
+ 
+ #define NVIC_MAX_BANKS		16
+ /*

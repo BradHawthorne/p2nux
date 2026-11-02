@@ -1,5 +1,56 @@
 {
-  "_doc": "Repository files installed whole into the kernel tree (one owner each, installed with LF), each in one layer of kernel/layers/series.json. Everything else changed from the pinned archive is a layer's patch.",
-  "exclude_from_tree": [".p2nux-tree", ".p2nux-owned", "*.orig", "*.rej"],
-  "files": []
+  "_doc": "Repository files (kernel/files/<destination>) installed whole into the kernel tree (one owner each, installed with LF), each in one layer of kernel/layers/series.json. Everything else changed from the pinned archive is a layer's patch.",
+  "exclude_from_tree": [
+    ".p2nux-tree",
+    ".p2nux-owned",
+    "*.orig",
+    "*.rej"
+  ],
+  "files": [
+    {
+      "source": "kernel/files/arch/arm/boot/dts/fruitjam-minimal.dts",
+      "destination": "arch/arm/boot/dts/fruitjam-minimal.dts",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/arch/arm/mach-fruitjam/Kconfig",
+      "destination": "arch/arm/mach-fruitjam/Kconfig",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/arch/arm/mach-fruitjam/Makefile",
+      "destination": "arch/arm/mach-fruitjam/Makefile",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/arch/arm/mach-fruitjam/fruitjam.c",
+      "destination": "arch/arm/mach-fruitjam/fruitjam.c",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/arch/arm/mach-fruitjam/rp2350.c",
+      "destination": "arch/arm/mach-fruitjam/rp2350.c",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/arch/arm/mach-fruitjam/rp2350.h",
+      "destination": "arch/arm/mach-fruitjam/rp2350.h",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/clocksource/timer-rp2350.c",
+      "destination": "drivers/clocksource/timer-rp2350.c",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/usb/gadget/udc/udc-rp2350.c",
+      "destination": "drivers/usb/gadget/udc/udc-rp2350.c",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/usb/gadget/udc/rp2350_udc_dbuf.h",
+      "destination": "drivers/usb/gadget/udc/rp2350_udc_dbuf.h",
+      "mode": "0644"
+    }
+  ]
 }
