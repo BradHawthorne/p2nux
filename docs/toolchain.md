@@ -42,6 +42,8 @@ project was first developed with. It keeps building the same code:
 - **The loader patches.** They change uClibc-ng's FDPIC dynamic loader, and with it headers that libc's static
   start-up code includes. A toolchain built without them links every static program with 40 bytes less `.bss`.
 
-On 2026-11-01 this recipe's toolchain built the project's kernel and userland byte for byte as the cortexm-linux
-toolchain did. A change to the recipe is measured the same way: the same outputs, or a stated reason for each
-difference.
+When this recipe was written (2026-11-01) its toolchain was measured against cortexm-linux's own, building the same
+kernel and userland: the outputs were identical byte for byte. That comparison is not reproducible from this
+repository alone. What is: with this toolchain, `tools/kernel-tree.py build` gives each identity the Image hash its
+`expect` records, and refuses a toolchain whose version lines differ from the pin's ([kernel.md](kernel.md)). A
+change to the recipe is measured that way: the same Images, or a stated reason for each difference.

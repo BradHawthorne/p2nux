@@ -27,7 +27,9 @@ def build(root, name, syms, objects=()):
 
 class Symdiff(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix="symdiff-"))
+        tmp = tempfile.TemporaryDirectory(prefix="symdiff-")
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
         shared = [("shared_fn", "T", 16), ("shared_data", "D", 4)]
         self.a = build(self.tmp, "a", shared)
         self.b = build(self.tmp, "b", shared + [("dev_knob", "T", 32), ("dev_helper", "t", 8)],
@@ -64,7 +66,9 @@ class InitcallNames(unittest.TestCase):
     function, no wider."""
 
     def run_with(self, b_extra, names):
-        tmp = Path(tempfile.mkdtemp(prefix="symdiff-ic-"))
+        holder = tempfile.TemporaryDirectory(prefix="symdiff-ic-")
+        self.addCleanup(holder.cleanup)
+        tmp = Path(holder.name)
         a = build(tmp, "a", [("shared_fn", "T", 16)])
         b = build(tmp, "b", [("shared_fn", "T", 16)] + b_extra)
         allow = tmp / "allow.json"

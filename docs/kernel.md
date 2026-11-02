@@ -19,7 +19,7 @@ first.
 ## Build
 
 ```bash
-B=${P2NUX_BUILD:-~/p2linux-build}
+B=${P2NUX_BUILD:-~/p2linux-build}; mkdir -p $B
 curl -fL -o $B/linux-7.3.1.tar.xz https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.1.tar.xz
 echo "fa595aad93734f829c963c2a90ef7c3673224fd7fdae7b49406e397cde2de231  $B/linux-7.3.1.tar.xz" | sha256sum -c
 python3 tools/kernel-tree.py create $B/linux-7.3.1-work          # the archive, the layers, the owned files

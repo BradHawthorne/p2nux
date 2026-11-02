@@ -5,7 +5,9 @@
 
 Each source carries `SPDX-License-Identifier: GPL-2.0-only` where Linux puts it: the first line, or the second after
 a `#!` line (Documentation/process/license-rules.rst). No source carries another project's copyright notice: work
-from elsewhere is an input pinned by hash, never a copy. No tracked file names a workstation's home directory.
+from elsewhere is an input pinned by hash, never a copy. No tracked file names a workstation's home directory or
+holds a secret: a private key, a Wi-Fi passphrase or password assignment, an access token, a MAC address. No tracked
+file is binary: every byte of the tree can be reviewed as text.
 
     python3 tools/ip-check.py
 
@@ -22,6 +24,12 @@ ALLOWED_TAGS = {"GPL-2.0-only"}
 OWNER = "Bradley Hawthorne"
 COPYRIGHT = re.compile(r"Copyright\s+(\([cC]\)|©)\s+[0-9, -]+\s+(.+)")
 HOME = re.compile(r"(?<![\w/])/home/[A-Za-z0-9_.-]+/|(?<![\w/])/Users/[A-Za-z0-9_.-]+/|[A-Z]:[\\/]Users[\\/]")
+SECRETS = [
+    ("a private key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
+    ("a passphrase or password", re.compile(r"\b(psk|wpa_passphrase|passphrase|password|passwd)\s*=\s*\"?[^\s\"]{8,}", re.I)),
+    ("an access token", re.compile(r"\b(gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,}|AKIA[0-9A-Z]{16})\b")),
+    ("a MAC address", re.compile(r"(?<![0-9A-Fa-f:])([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}(?![0-9A-Fa-f:])")),
+]
 
 
 def tracked():
@@ -51,8 +59,12 @@ def source_problems(rel, text):
 
 def publication_problems(rel, text):
     """What any tracked text file breaks of the publication rule."""
-    return [f"{rel}:{n}: a workstation's home directory" for n, line in enumerate(text.splitlines(), 1)
-            if HOME.search(line)]
+    problems = []
+    for n, line in enumerate(text.splitlines(), 1):
+        if HOME.search(line):
+            problems.append(f"{rel}:{n}: a workstation's home directory")
+        problems += [f"{rel}:{n}: {what}" for what, pattern in SECRETS if pattern.search(line)]
+    return problems
 
 
 def main():
@@ -63,6 +75,7 @@ def main():
             continue
         data = path.read_bytes()
         if b"\0" in data[:8192]:
+            problems.append(f"{rel}: a binary file")
             continue
         text = data.decode("utf-8", errors="replace")
         if SOURCE.search(rel) and rel != "tools/ip-check.py":

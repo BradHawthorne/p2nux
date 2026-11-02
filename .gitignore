@@ -6,3 +6,12 @@
 *.uf2
 __pycache__/
 *.pyc
+# Never tracked: credentials and keys (AGENTS.md rule 5; tools/ip-check.py scans for them too).
+.env
+*.env
+wpa_supplicant*.conf
+*.psk
+*.pem
+*.key
+id_rsa*
+id_ed25519*

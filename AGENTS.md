@@ -35,7 +35,8 @@ who changes this repository, people and AI agents alike. [CONTRIBUTING.md](CONTR
    a new measurement is a new record.
 5. **Build outside the repository.** Builds, downloads and caches live under `$P2NUX_BUILD` (default
    `~/p2linux-build`). Clean up after every step: no stray files, no stale build trees, no leftover scaffolding.
-   A result's document matters more than its raw archive.
+   A result's document matters more than its raw archive. Nothing secret enters the repository, a capture or a
+   log: no credential or key, no network name or address, no device identifier; `tools/ip-check.py` scans for them.
 6. **One step at a time.** Work one item: implement it, gate it, commit it with its documentation, then the next.
    Every commit leaves the repository coherent for whoever takes over.
 7. **Who wrote it.** Only a person signs off (`Signed-off-by:`, the Developer Certificate of Origin). AI assistance

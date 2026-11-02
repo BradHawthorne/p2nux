@@ -234,7 +234,7 @@ def cmd_build(args):
     pin = view.json(pin_rel(view))
     parts = delta(view)
     out = (Path(os.path.expanduser(args.out)) if args.out else paths.build_path("out", args.identity)).resolve()
-    if str(out).startswith(str(REPO)):
+    if out.is_relative_to(REPO.resolve()):
         raise SystemExit("refusing to write build output inside the repo; use --out outside it")
     out.mkdir(parents=True, exist_ok=True)
     if args.toolchain_bin:
@@ -245,6 +245,9 @@ def cmd_build(args):
     # that has pahole installed must not change the config. No identity enables BTF, the only user of pahole.
     make = ["make", "ARCH=arm", f"CROSS_COMPILE={cross}", "PAHOLE="]
     compiler = subprocess.run([f"{cross}gcc", "--version"], env=env, capture_output=True, text=True).stdout.splitlines()[0]
+    linker = subprocess.run([f"{cross}ld", "--version"], env=env, capture_output=True, text=True).stdout.splitlines()[0]
+    if f"{compiler}, {linker}" != pin["toolchain_version"]:
+        raise SystemExit(f"the toolchain is '{compiler}, {linker}'; the pin wants '{pin['toolchain_version']}'")
 
     stale = install_owned(tree, check_only=True, view=view)
     if stale:

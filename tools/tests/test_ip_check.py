@@ -42,6 +42,19 @@ class Publication(unittest.TestCase):
         for path in ("/home/someone/build", "/Users/someone/x", "C:\\Users\\someone\\x"):
             self.assertEqual(len(IP.publication_problems("a.md", f"see {path}\n")), 1, path)
 
+    def test_a_secret_is_found(self):
+        cases = {"a private key": "-----BEGIN OPENSSH " + "PRIVATE KEY-----",
+                 "a passphrase or password": "ps" + 'k="correct-horse-battery"',
+                 "an access token": "gh" + "p_" + "a" * 36,
+                 "a MAC address": "02:" + "11:22:33:44:55"}
+        for what, line in cases.items():
+            self.assertEqual(IP.publication_problems("a.md", line + "\n"), [f"a.md:1: {what}"], what)
+
+    def test_what_only_looks_like_a_secret_is_not(self):
+        for line in ("the passphrase is set at first boot", "password = ask", "12:34:56 elapsed",
+                     "fe80::1:2:3:4", "sha256 0a:1b"):
+            self.assertEqual(IP.publication_problems("a.md", line + "\n"), [], line)
+
     def test_the_workspace_by_its_name_is_not(self):
         self.assertEqual(IP.publication_problems("a.md", "~/p2linux-build and $HOME/p2linux-build\n"), [])
 

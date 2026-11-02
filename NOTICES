@@ -1,8 +1,9 @@
 Third-party works used by p2nux
 
 p2nux itself is GPL-2.0-only, Copyright (C) 2026 Bradley Hawthorne (LICENSE).
-The works below are not part of this repository: toolchain/build.sh fetches
-each from its origin and checks its sha256 before using it. They keep their
+The works below are not part of this repository: toolchain/build.sh (1-5)
+and the kernel's build (6, docs/kernel.md) fetch each from its origin and
+check its sha256 before using it. They keep their
 own licenses. Nothing built from this repository is distributed yet; when a
 binary is, its notices are added here.
 
@@ -24,3 +25,7 @@ binary is, its notices are added here.
    its rebased revert of binutils commit 31ed3a9d6914 (GPL-3.0-or-later),
    and two uClibc-ng loader patches (LGPL-2.1)
    https://github.com/jserv/cortexm-linux
+6. Linux 7.3.1                      GPL-2.0 WITH Linux-syscall-note
+   https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.1.tar.xz
+   (kernel/tree/linux-7.3.1.pin.json); the patches in kernel/layers/
+   change it and are GPL-2.0-only
