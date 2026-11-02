@@ -1,0 +1,11 @@
+{
+  "_doc": "The pinned upstream archive: Linux 7.3.1, the first stable release of 7.3 (2026-10-30), its digest matching kernel.org's v7.x sha256sums.asc. The toolchain is toolchain/build.sh's.",
+  "version": "7.3.1",
+  "archive": "~/p2linux-build/linux-7.3.1.tar.xz",
+  "url": "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.1.tar.xz",
+  "sha256": "fa595aad93734f829c963c2a90ef7c3673224fd7fdae7b49406e397cde2de231",
+  "bytes": 162406920,
+  "toolchain_bin": "~/p2linux-build/toolchain/bin",
+  "cross_compile": "arm-uclinuxfdpiceabi-",
+  "toolchain_version": "arm-uclinuxfdpiceabi-gcc (GCC) 16.1.0, GNU ld (GNU Binutils) 2.46.0.20260210"
+}

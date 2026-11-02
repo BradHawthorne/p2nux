@@ -1,0 +1,13 @@
+{
+  "_doc": "Layer 0: mainline Linux as released, configured by its own mps2_defconfig (Arm's MPS2 boards, Cortex-M, no MMU), with no layer applied. It builds the pinned archive with toolchain/build.sh's toolchain, byte for byte from a fresh tree; it runs on no board of ours.",
+  "config": "kernel/identities/mainline-mps2.config",
+  "kbuild": {
+    "KBUILD_BUILD_TIMESTAMP": "p2nux profile build",
+    "KBUILD_BUILD_VERSION": "1",
+    "KBUILD_BUILD_USER": "p2nux",
+    "KBUILD_BUILD_HOST": "fruitjam"
+  },
+  "expect": {
+    "image_sha256": "597a1e6a50487994ad5d01c605e56cc9cb0ca11fd0bd0f5391227f31de593ca0"
+  }
+}

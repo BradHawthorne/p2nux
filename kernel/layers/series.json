@@ -1,0 +1,5 @@
+{
+  "_doc": "The kernel delta as an ordered series (tools/kernel-layers.py). Each layer is kernel/layers/<name>.patch, applied in order to the pinned archive, plus the owned files it installs. Owned files that several layers write are listed under 'split': the patches carry them, and the series ends at the repository's copy. Empty: the tree is mainline as released (layer 0).",
+  "layers": [],
+  "split": []
+}

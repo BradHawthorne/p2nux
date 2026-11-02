@@ -55,3 +55,7 @@ who changes this repository, people and AI agents alike. [CONTRIBUTING.md](CONTR
 | --- | --- |
 | [toolchain/](toolchain/build.sh) | the FDPIC cross toolchain's recipe ([docs/toolchain.md](docs/toolchain.md)) |
 | [tools/git-hooks/](tools/git-hooks/commit-msg) | the commit-msg hook (rule 7) |
+| [kernel/](kernel/layers/series.json) | the kernel's inputs: the pin, the layers, the owned files, the identities ([docs/kernel.md](docs/kernel.md)) |
+| [tools/](tools/) | `kernel-tree.py` and `kernel-layers.py` (the kernel), `ip-check.py` (rules 3 and 5), `test-all.py` (every host test) |
+
+Before each commit: `python3 tools/ip-check.py` and `python3 tools/test-all.py`.

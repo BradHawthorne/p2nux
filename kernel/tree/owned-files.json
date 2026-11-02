@@ -1,0 +1,5 @@
+{
+  "_doc": "Repository files installed whole into the kernel tree (one owner each, installed with LF), each in one layer of kernel/layers/series.json. Everything else changed from the pinned archive is a layer's patch.",
+  "exclude_from_tree": [".p2nux-tree", ".p2nux-owned", "*.orig", "*.rej"],
+  "files": []
+}

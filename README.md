@@ -10,13 +10,15 @@ hardware, and the RP2350's support in mainline Linux.
 ## Status
 
 This repository is being assembled one piece at a time, each piece entering only after it passes its test here
-([AGENTS.md](AGENTS.md)). Today it holds the first piece:
+([AGENTS.md](AGENTS.md)). Today it holds:
 
 - **The cross toolchain** ([docs/toolchain.md](docs/toolchain.md)): GCC 16.1.0, binutils 2.46.0 and uClibc-ng
   1.0.57 for `arm-uclinuxfdpiceabi`, built from their release archives by `toolchain/build.sh`.
+- **The kernel's build** ([docs/kernel.md](docs/kernel.md)): Linux 7.3.1 from its pinned archive, an ordered series
+  of patches (empty so far: mainline as released), and identities built byte for byte from any fresh tree.
 
-Next come the tools that build the kernel, then the kernel's RP2350 support as an ordered patch series, starting with
-the SoC core that boots to a serial shell.
+Next comes the kernel's RP2350 support as layers of that series, starting with the SoC core that boots to a serial
+shell.
 
 ## Licence
 
