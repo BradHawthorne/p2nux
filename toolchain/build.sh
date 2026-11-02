@@ -20,6 +20,10 @@
 # patches) are fetched from that commit and checked like the archives: other people's work is an input pinned by
 # hash, never a copy in this tree.
 set -euo pipefail
+# One collation everywhere. uClibc-ng lists its sources with make's $(wildcard), which glob sorts by LC_COLLATE, and
+# libc.a's member order, and so every static program's layout, follows it: built under en_US.UTF-8, 19 of the
+# reference's programs linked in another order than under C (measured 2026-11-02; with C they rebuild byte for byte).
+export LC_ALL=C
 
 TARGET=arm-uclinuxfdpiceabi
 BINUTILS=binutils-2.46.0
