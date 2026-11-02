@@ -7,7 +7,8 @@ who changes this repository, people and AI agents alike. [CONTRIBUTING.md](CONTR
 
 - **The aim.** Push the RP2350's Cortex-M33 and the ESP32-C6 to their measured limits, to learn the board's real
   capacity, and be as efficient as possible inside them. Other projects' features and programs are references to
-  measure against, never replacements for ours.
+  measure against, never replacements for ours, and each feature here matches or exceeds the feature set of its
+  references. Lean describes how a feature is built, never fewer features.
 - **Why it is public.** It holds p2nux's work, brought in piece by piece from its development tree through a
   sanitation pass, and it is the home of the kernel series that makes the Cortex-M33 maximally useful in mainline
   Linux, not merely kept there: what this work finds the M33 and a no-MMU kernel can do, offered upstream piece by
