@@ -164,6 +164,16 @@ def contained(root, rel, what):
     return path
 
 
+def record(tree, name):
+    """TREE/NAME, one of the tree's own records, refused when it is anything but a regular file or absent: a symlink
+    there would carry a read or a write outside the tree."""
+    assert name in RESERVED
+    path = Path(tree) / name
+    if path.is_symlink() or (path.exists() and not path.is_file()):
+        raise SystemExit(f"refusing {path}: a tree's {name} must be a regular file")
+    return path
+
+
 def outside_repo(path, what):
     """PATH resolved, refused when it is the repository or inside it (AGENTS.md rule 5)."""
     p = Path(os.path.expanduser(str(path))).resolve()
@@ -223,7 +233,7 @@ def install_owned(tree, check_only=False, view=None, upto=None):
     view = view or RepoView()
     tree = Path(tree)
     rows = owned_rows(view, upto)
-    installed = tree / INSTALLED
+    installed = record(tree, INSTALLED)
     previous = installed.read_text().split() if installed.exists() else []
     dests = [row["destination"] for row in rows]
     if len(set(dests)) != len(dests):
@@ -303,9 +313,9 @@ def make_tree(dest, view, upto=None):
     dests = {row["destination"] for row in owned["files"]}
     hashes = tree_hashes(dest, dests, owned.get("exclude_from_tree", []))
     manifest = (json.dumps(hashes, indent=0, sort_keys=True) + "\n").encode()
-    (dest / MANIFEST).write_bytes(manifest)
-    record = dict(inputs_record(view, pin, parts, upto), manifest_sha256=sha256(manifest), files=len(hashes))
-    (dest / MARKER).write_text(json.dumps(record, indent=1) + "\n")
+    record(dest, MANIFEST).write_bytes(manifest)
+    made = dict(inputs_record(view, pin, parts, upto), manifest_sha256=sha256(manifest), files=len(hashes))
+    record(dest, MARKER).write_text(json.dumps(made, indent=1) + "\n")
     return dest, pin, parts, changed
 
 
@@ -318,17 +328,17 @@ def cmd_create(args):
 
 def tree_inputs(tree, override=None):
     """(the repo view a tree was created from, create's record). A tree create did not make is refused."""
-    marker = Path(tree) / MARKER
+    marker = record(tree, MARKER)
     if not marker.exists():
         raise SystemExit(f"{tree} has no {MARKER}: make trees with kernel-tree.py create")
-    record = json.loads(marker.read_text())
-    label = override or record["repo_inputs"]
-    return RepoView(None if label == "working-tree" else label), record
+    made = json.loads(marker.read_text())
+    label = override or made["repo_inputs"]
+    return RepoView(None if label == "working-tree" else label), made
 
 
 def cmd_sync(args):
-    view, record = tree_inputs(args.tree, args.commit)
-    changed = install_owned(Path(args.tree), check_only=args.check, view=view, upto=record.get("upto"))
+    view, made = tree_inputs(args.tree, args.commit)
+    changed = install_owned(Path(args.tree), check_only=args.check, view=view, upto=made.get("upto"))
     verb = "would change" if args.check else "installed"
     print(f"{verb} {len(changed)} owned files")
     for c in changed:
@@ -417,17 +427,17 @@ def build(args, ident, ident_path, out, result):
     if "initramfs" in ident:
         raise SystemExit(f"identity {args.identity} names an initramfs; this repository does not build one yet")
     tree = Path(args.tree).resolve()
-    view, record = tree_inputs(tree)
+    view, made = tree_inputs(tree)
     want = ident.get("tree_commit")
     if want and view.commit != resolve_commit(want):
         raise SystemExit(f"identity {args.identity} is pinned to repo commit {want}; create a tree with: kernel-tree.py create DIR --commit {want}")
     if not want and view.commit is not None:
         raise SystemExit(f"tree was created from commit {view.commit}; identity {args.identity} builds from the working tree")
     pin = view.json(pin_rel(view))
-    upto = record.get("upto")
+    upto = made.get("upto")
     parts = delta(view, upto)
     now = inputs_record(view, pin, parts, upto)
-    moved = [k for k in ("archive_sha256", "delta_sha256", "owned_manifest_sha256") if record.get(k) != now[k]]
+    moved = [k for k in ("archive_sha256", "delta_sha256", "owned_manifest_sha256") if made.get(k) != now[k]]
     if moved:
         raise SystemExit(f"the repository's inputs changed since this tree was created ({', '.join(moved)}); "
                          f"create a new tree")
@@ -437,8 +447,8 @@ def build(args, ident, ident_path, out, result):
     stale = install_owned(tree, check_only=True, view=view, upto=upto)
     if stale:
         raise SystemExit(f"tree is out of sync with repo owned files ({len(stale)}); run: kernel-tree.py sync {tree}")
-    manifest = (tree / MANIFEST).read_bytes()
-    if sha256(manifest) != record["manifest_sha256"]:
+    manifest = record(tree, MANIFEST).read_bytes()
+    if sha256(manifest) != made["manifest_sha256"]:
         raise SystemExit(f"{tree}/{MANIFEST} is not the one create wrote")
     changed = tree_changes(tree, json.loads(manifest), {row["destination"] for row in owned["files"]},
                            owned.get("exclude_from_tree", []))
@@ -509,7 +519,7 @@ def build(args, ident, ident_path, out, result):
         "builder_sha256": {rel: file_sha(REPO / rel) for rel in BUILDER},
         "identity_sha256": file_sha(ident_path),
         "config_sha256": file_sha(cfg_src),
-        "tree_record": record,
+        "tree_record": made,
         "delta": [rel for rel, _data in parts],
         "image_target": target,
         "kbuild_pins": pins,

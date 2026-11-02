@@ -122,6 +122,22 @@ class Tree(unittest.TestCase):
             self.assertEqual(outside.read_text(), "keep\n", entry)
         self.assertEqual((tree / "drivers/ours.c").read_text(), "int ours;\n")   # refused before any change
 
+    def test_a_tree_record_that_is_a_symlink_is_refused_and_its_target_unchanged(self):
+        tree = self.build / "tree"
+        self.create(tree)
+        victim = self.build / "victim.txt"
+        for name in (".p2nux-owned", ".p2nux-tree", ".p2nux-manifest"):
+            victim.write_text("keep\n")
+            (tree / name).unlink()
+            (tree / name).symlink_to(victim)
+        with self.assertRaises(SystemExit):
+            KT.install_owned(tree)
+        with self.assertRaises(SystemExit):
+            KT.tree_inputs(tree)
+        with self.assertRaises(SystemExit):
+            KT.record(tree, ".p2nux-manifest")
+        self.assertEqual(victim.read_text(), "keep\n")
+
     def test_a_destination_that_leaves_the_tree_is_refused(self):
         tree = self.build / "tree"
         self.create(tree)
