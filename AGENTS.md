@@ -9,10 +9,14 @@ who changes this repository, people and AI agents alike. [CONTRIBUTING.md](CONTR
   capacity, and be as efficient as possible inside them. Other projects' features and programs are references to
   measure against, never replacements for ours.
 - **Why it is public.** It holds p2nux's work, brought in piece by piece from its development tree through a
-  sanitation pass. It is also the home of the kernel series that makes the Cortex-M33 maximally useful in mainline
+  sanitation pass, and it is the home of the kernel series that makes the Cortex-M33 maximally useful in mainline
   Linux, not merely kept there: what this work finds the M33 and a no-MMU kernel can do, offered upstream piece by
-  piece. The method is the same for both: what goes upstream puts Linux's interface in front of the same measured
-  implementation the distribution runs.
+  piece. The pass adds considerations to the method and changes none of it:
+  - **for the public:** the repository is made fit for public acceptance;
+  - **for upstream:** each layer answers [the checklist](docs/layers.md), and the work is ordered so that whatever
+    is offered to mainline has the least chance of rejection.
+
+  What goes upstream puts Linux's interface in front of the same measured implementation the distribution runs.
 - **Linux in front, the bare board behind.** Above the system-call boundary it is Linux as a Linux user expects it:
   the usual shell, files, devices and tools, with no learning curve. Linux features that are unusual on a machine
   without an MMU are included wherever the board can carry them. Below the boundary, the code is shaped to the
