@@ -4,8 +4,9 @@ Linux for the Adafruit Fruit Jam: an RP2350B (two Arm Cortex-M33 cores, no MMU) 
 and 16 MB of flash, HDMI from the chip's HSTX port, a USB host port behind a hub, a microSD slot, and an ESP32-C6
 coprocessor for Wi-Fi.
 
-The goal is a Linux system a Linux user knows without learning anything new, running directly on the board's
-hardware, and the RP2350's support in mainline Linux.
+The goal is to push the RP2350's Cortex-M33 cores and the ESP32-C6 to their measured limits, and to be as efficient
+as possible within them. That means a Linux system a Linux user knows without learning anything new, running
+directly on the board's hardware, and a Cortex-M33 made maximally useful in mainline Linux, not merely kept there.
 
 ## Status
 

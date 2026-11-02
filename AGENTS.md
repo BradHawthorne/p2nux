@@ -5,9 +5,13 @@ who changes this repository, people and AI agents alike. [CONTRIBUTING.md](CONTR
 
 ## What the repository is
 
+- **The aim.** Push the RP2350's Cortex-M33 and the ESP32-C6 to their measured limits, to learn the board's real
+  capacity, and be as efficient as possible inside them. Other projects' features and programs are references to
+  measure against, never replacements for ours.
 - **Why it is public.** It holds p2nux's work, brought in piece by piece from its development tree through a
-  sanitation pass. It is also the home of the kernel series that keeps Cortex-M (no-MMU) support in mainline
-  Linux. The method is the same for both: what goes upstream puts Linux's interface in front of the same measured
+  sanitation pass. It is also the home of the kernel series that makes the Cortex-M33 maximally useful in mainline
+  Linux, not merely kept there: what this work finds the M33 and a no-MMU kernel can do, offered upstream piece by
+  piece. The method is the same for both: what goes upstream puts Linux's interface in front of the same measured
   implementation the distribution runs.
 - **Linux in front, the bare board behind.** Above the system-call boundary it is Linux as a Linux user expects it:
   the usual shell, files, devices and tools, with no learning curve. Linux features that are unusual on a machine
