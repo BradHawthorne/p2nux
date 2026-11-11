@@ -7,7 +7,7 @@ fresh tree on any host with the pinned toolchain.
 
 | Input | What |
 | --- | --- |
-| [kernel/tree/linux-7.3.1.pin.json](../kernel/tree/linux-7.3.1.pin.json) | the archive (Linux 7.3.1, its kernel.org sha256) and the cross toolchain ([toolchain.md](toolchain.md)) |
+| [kernel/tree/linux-7.3.4.pin.json](../kernel/tree/linux-7.3.4.pin.json) | the archive (Linux 7.3.4, its kernel.org sha256) and the cross toolchain ([toolchain.md](toolchain.md)) |
 | [kernel/layers/series.json](../kernel/layers/series.json) | the layers in order, each `kernel/layers/<name>.patch` and the owned files it installs |
 | [kernel/tree/owned-files.json](../kernel/tree/owned-files.json) | the owned files: repository path, tree path, mode |
 | [kernel/identities/](../kernel/identities/) | one `<name>.json` and `<name>.config` per build: the configuration, the KBUILD pins, the expected hash |
@@ -21,16 +21,26 @@ whole series), and `build` refuses a tree of other layers:
 | `mainline-mps2` | 0: none | mainline as released, with its own `mps2_defconfig` for Arm's Cortex-M boards |
 | `rp2350-layer1` | 01-04 | the Fruit Jam's xipImage, read in place from flash |
 
+## The pin and the submission base
+
+The pin is the current stable release, so the board runs what users run. A patch offered upstream is not made
+against the pin: mainline takes new work and fixes on the receiving maintainer's tree (the mm tree's `mm-unstable`
+for `mm/`, tip for irqchip and timers, the soc tree for platforms, `usb-next` for gadget drivers), and stable takes a
+fix only after it is in mainline, through its `Fixes:` and `Cc: stable` tags. So each upstream patch is the layer
+rebased onto that tree at the time it is sent, built and checked there, with `base-commit:` naming it; the layer in
+this repository stays on the pin. The stable kernels that carry a fix later are where the layer is dropped from the
+series.
+
 ## Build
 
 ```bash
 B=${P2NUX_BUILD:-~/p2linux-build}; mkdir -p $B
-curl -fL -o $B/linux-7.3.1.tar.xz https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.1.tar.xz
-echo "fa595aad93734f829c963c2a90ef7c3673224fd7fdae7b49406e397cde2de231  $B/linux-7.3.1.tar.xz" | sha256sum -c
-python3 tools/kernel-tree.py create $B/linux-7.3.1-work          # the archive, the layers, the owned files
-python3 tools/kernel-tree.py build  $B/linux-7.3.1-work rp2350-layer1   # a new $B/out/rp2350-layer1/<UTC time>/
-python3 tools/kernel-tree.py create $B/linux-7.3.1-l0 --upto 0   # layer 0: the archive alone
-python3 tools/kernel-tree.py build  $B/linux-7.3.1-l0 mainline-mps2
+curl -fL -o $B/linux-7.3.4.tar.xz https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.4.tar.xz
+echo "b11b6df8295e8e991ff040b71aaa4994a8b55caa23b6b092907f195b5840fd1f  $B/linux-7.3.4.tar.xz" | sha256sum -c
+python3 tools/kernel-tree.py create $B/linux-7.3.4-work          # the archive, the layers, the owned files
+python3 tools/kernel-tree.py build  $B/linux-7.3.4-work rp2350-layer1   # a new $B/out/rp2350-layer1/<UTC time>/
+python3 tools/kernel-tree.py create $B/linux-7.3.4-l0 --upto 0   # layer 0: the archive alone
+python3 tools/kernel-tree.py build  $B/linux-7.3.4-l0 mainline-mps2
 ```
 
 `create` refuses an existing directory, a directory inside the repository, and an archive whose sha256 is not the
@@ -62,7 +72,7 @@ bytes per subsystem.
 Edit upstream files in a tree, then fold the change into the layer it belongs to:
 
 ```bash
-python3 tools/kernel-layers.py fold $B/linux-7.3.1-work LAYER
+python3 tools/kernel-layers.py fold $B/linux-7.3.4-work LAYER
 python3 tools/kernel-layers.py verify          # every layer applies in order; owned files one layer each
 python3 tools/kernel-layers.py create DIR --upto LAYER     # a tree of the layers up to LAYER, to build alone
 ```

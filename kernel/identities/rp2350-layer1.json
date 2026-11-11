@@ -1,5 +1,5 @@
 {
-  "_doc": "Layer 1 on the Fruit Jam: the RP2350 SoC core and its USB-CDC console (layers 01-04), an xipImage read in place from flash, with a romfs root from the userland slot. The config is the reference bench's, through olddefconfig on these layers, networking off, SysRq on; it booted to a shell on 2026-11-02 (docs/layers.md).",
+  "_doc": "Layer 1 on the Fruit Jam: the RP2350 SoC core and its USB-CDC console (layers 01-04), an xipImage read in place from flash, with a romfs root from the userland slot. The config is the reference bench's, through olddefconfig on these layers, networking off, SysRq on; it booted to a shell on 2026-11-02 on Linux 7.3.1 (docs/layers.md); on 7.3.4 (re-pinned 2026-11-11) it builds byte for byte from a fresh tree, 1,764,396 bytes, and is not yet booted.",
   "upto": "04-rp2350-udc",
   "config": "kernel/identities/rp2350-layer1.config",
   "kbuild": {
@@ -9,6 +9,6 @@
     "KBUILD_BUILD_HOST": "fruitjam"
   },
   "expect": {
-    "image_sha256": "4cb0a3a969512a88ebdb421d908dc115e5702c4b9d2e9ff962165a9e8696e78b"
+    "image_sha256": "7663227b18b70cdf63861ebadde53ed539b86a3089cc2a234ec52ad5b8dbe051"
   }
 }

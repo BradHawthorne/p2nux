@@ -23,7 +23,7 @@ The donors, compared on 2026-11-02:
 
 | Project | Commit | Licence |
 | --- | --- | --- |
-| Linux 7.3.1 | the pinned archive ([kernel.md](kernel.md)) | GPL-2.0 |
+| Linux 7.3.4 | the pinned archive ([kernel.md](kernel.md)) | GPL-2.0 |
 | raspberrypi/pico-sdk | `bddd20f928ce` (2.1.1), `079c6f390236` (master) | BSD-3-Clause |
 | hathach/tinyusb | `86ad6e56c170` (pico-sdk 2.1.1's) | MIT |
 | raspberrypi/picotool | `de8ae5ac334e` (2.1.1) | BSD-3-Clause |

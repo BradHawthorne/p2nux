@@ -25,7 +25,7 @@ binary is, its notices are added here.
    its rebased revert of binutils commit 31ed3a9d6914 (GPL-3.0-or-later),
    and two uClibc-ng loader patches (LGPL-2.1)
    https://github.com/jserv/cortexm-linux
-6. Linux 7.3.1                      GPL-2.0 WITH Linux-syscall-note
-   https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.1.tar.xz
-   (kernel/tree/linux-7.3.1.pin.json); the patches in kernel/layers/
+6. Linux 7.3.4                      GPL-2.0 WITH Linux-syscall-note
+   https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.4.tar.xz
+   (kernel/tree/linux-7.3.4.pin.json); the patches in kernel/layers/
    change it and are GPL-2.0-only
