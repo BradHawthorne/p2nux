@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
-# Copyright (C) 2026 Bradley Hawthorne
+# Copyright (C) 2026 Brad Hawthorne
 """tools/kernel-layers.py: the series checked on its own, owned files one layer each, and changes folded into a layer."""
 import importlib.util
 import json

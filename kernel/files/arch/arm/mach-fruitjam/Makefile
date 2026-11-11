@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
-# Copyright (C) 2026 Bradley Hawthorne
+# Copyright (C) 2026 Brad Hawthorne
 #
 # arch/arm/mach-fruitjam: the Fruit Jam machine. arch/arm/Makefile enters this directory only when
 # CONFIG_ARCH_FRUITJAM is set. The order below is the link order, and so the order of each initcall level.

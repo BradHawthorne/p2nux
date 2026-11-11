@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Copyright (C) 2026 Bradley Hawthorne
+// Copyright (C) 2026 Brad Hawthorne
 /*
  * Fruit Jam / RP2350B USB Device Controller — EP0 + bulk + INT.
  *
@@ -1501,5 +1501,5 @@ static struct platform_driver rp2350_udc_driver = {
 module_platform_driver(rp2350_udc_driver);
 
 MODULE_DESCRIPTION("Fruit Jam / RP2350 UDC (EP0+bulk+INT CDC ACM path)");
-MODULE_AUTHOR("Bradley Hawthorne");
+MODULE_AUTHOR("Brad Hawthorne");
 MODULE_LICENSE("GPL v2");

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-2.0-only
-# Copyright (C) 2026 Bradley Hawthorne
+# Copyright (C) 2026 Brad Hawthorne
 #
 # The FDPIC cross toolchain, arm-uclinuxfdpiceabi: binutils, GCC (C only), the Linux UAPI headers and uClibc-ng,
 # each from its release archive, checked by sha256 before it is used.

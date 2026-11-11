@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /*
- * Copyright (C) 2026 Bradley Hawthorne
+ * Copyright (C) 2026 Brad Hawthorne
  *
  * The RP2350 USB device's double-buffer arithmetic, pure so the host can test it
  * (tools/tests/test_udc_dbuf.py).

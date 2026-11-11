@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
-# Copyright (C) 2026 Bradley Hawthorne
+# Copyright (C) 2026 Brad Hawthorne
 """The kernel delta as an ordered series of layers.
 
 kernel/layers/series.json names the layers in order. Each layer is a patch to upstream files,

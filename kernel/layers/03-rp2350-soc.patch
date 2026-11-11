@@ -370,7 +370,7 @@ index d4675603593bb4611e1acb4188fe368187b9f14d..0f4b41048b76437c128a81b7efa65b4c
   *
   *  Copyright (C) 2008 ARM Ltd.
   *  Copyright (C) 2001 Deep Blue Solutions Ltd.
-+ *  Copyright (C) 2026 Bradley Hawthorne
++ *  Copyright (C) 2026 Brad Hawthorne
   *
   *  This is the "shell" of the ARMv7-M processor support.
   */

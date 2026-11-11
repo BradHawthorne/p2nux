@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
-# Copyright (C) 2026 Bradley Hawthorne
+# Copyright (C) 2026 Brad Hawthorne
 """tools/ip-check.py: one licence, placed where Linux places it; no copy of another project; no workstation path."""
 import importlib.util
 from pathlib import Path
@@ -12,14 +12,14 @@ spec = importlib.util.spec_from_file_location("ip_check", TOOLS / "ip-check.py")
 IP = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(IP)
 
-HEAD = "// SPDX-License-Identifier: GPL-2.0-only\n// Copyright (C) 2026 Bradley Hawthorne\n"
+HEAD = "// SPDX-License-Identifier: GPL-2.0-only\n// Copyright (C) 2026 Brad Hawthorne\n"
 
 
 class Licence(unittest.TestCase):
     def test_a_source_of_ours_passes(self):
         self.assertEqual(IP.source_problems("a.c", HEAD + "int x;\n"), [])
         self.assertEqual(IP.source_problems("a.sh", "#!/bin/sh\n# SPDX-License-Identifier: GPL-2.0-only\n"
-                                                    "# Copyright (C) 2026 Bradley Hawthorne\n"), [])
+                                                    "# Copyright (C) 2026 Brad Hawthorne\n"), [])
 
     def test_a_source_without_its_copyright_fails(self):
         self.assertEqual(IP.source_problems("a.py", "# SPDX-License-Identifier: GPL-2.0-only\nprint(1)\n"),
@@ -35,7 +35,7 @@ class Licence(unittest.TestCase):
 
     def test_one_licence(self):
         for tag in ("GPL-2.0-or-later", "GPL-2.0", "MIT", "Apache-2.0"):
-            got = IP.source_problems("a.c", f"// SPDX-License-Identifier: {tag}\n// Copyright (C) 2026 Bradley Hawthorne\n")
+            got = IP.source_problems("a.c", f"// SPDX-License-Identifier: {tag}\n// Copyright (C) 2026 Brad Hawthorne\n")
             self.assertEqual(got, [f"a.c: licence {tag}, not GPL-2.0-only"], tag)
 
     def test_another_projects_copyright_is_a_copy(self):

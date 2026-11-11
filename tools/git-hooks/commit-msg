@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
-# Copyright (C) 2026 Bradley Hawthorne
+# Copyright (C) 2026 Brad Hawthorne
 #
 # What a commit must say before it exists (AGENTS.md rule 7): who wrote it. Its author signs off
 # (`Signed-off-by:`); AI assistance is disclosed as `Assisted-by: AGENT:MODEL`, naming the model.

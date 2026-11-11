@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Copyright (C) 2026 Bradley Hawthorne
+// Copyright (C) 2026 Brad Hawthorne
 /*
  * Adafruit Fruit Jam (RP2350B) - p2nux DT machine.
  * init_early arms the divide-by-zero trap, makes udelay() count CPU cycles (the DWT counter), and

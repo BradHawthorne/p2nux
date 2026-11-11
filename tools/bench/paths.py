@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
-# Copyright (C) 2026 Bradley Hawthorne
+# Copyright (C) 2026 Brad Hawthorne
 """Where the build workspace is, and which cross toolchain builds for the board: one owner for both.
 
 `P2NUX_BUILD` names the build workspace, by default `~/p2linux-build`. `CROSS_COMPILE` names the cross prefix, by

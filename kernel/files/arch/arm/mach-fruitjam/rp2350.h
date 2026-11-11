@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* Copyright (C) 2026 Bradley Hawthorne */
+/* Copyright (C) 2026 Brad Hawthorne */
 /*
  * The RP2350's facts the Fruit Jam machine uses (rp2350.c): what is true of the chip on any RP2350 board.
  */

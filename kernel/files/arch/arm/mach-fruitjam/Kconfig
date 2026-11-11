@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
-# Copyright (C) 2026 Bradley Hawthorne
+# Copyright (C) 2026 Brad Hawthorne
 #
 # arch/arm/mach-fruitjam: the Fruit Jam machine's options (ARCH_FRUITJAM itself is in arch/arm/Kconfig) and the
 # chip it is built on.

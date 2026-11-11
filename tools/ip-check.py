@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
-# Copyright (C) 2026 Bradley Hawthorne
+# Copyright (C) 2026 Brad Hawthorne
 """The licence and publication gate (AGENTS.md rules 3 and 5), over what a push would publish.
 
 What it reads: every file as staged (the index, which is what the next commit holds) and every file of every commit
@@ -31,7 +31,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 SOURCE = re.compile(r"(\.(c|h|S|s|py|dts|dtsi|sh|ld|lds|mk)|/(Makefile|Kconfig)|^tools/git-hooks/[^/]+)$")
 ALLOWED_TAGS = {"GPL-2.0-only"}
-HOLDERS = ("Bradley Hawthorne",)
+HOLDERS = ("Brad Hawthorne",)
 COPYRIGHT = re.compile(r"Copyright\s+(\([cC]\)|©)\s+[0-9, -]+\s+(.+)")
 PLACEHOLDER = "someone"
 HOME = re.compile(r"(?<![\w/])/home/([A-Za-z0-9_.-]+)/|(?<![\w/])/Users/([A-Za-z0-9_.-]+)/|"

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Copyright (C) 2026 Bradley Hawthorne
+// Copyright (C) 2026 Brad Hawthorne
 /*
  * The RP2350's facts for the Fruit Jam machine: the restart through the watchdog and the
  * bootrom's BOOTSEL reboot, the watchdog, ACCESSCTRL, and the integer divide-by-zero trap. Nothing here depends on the

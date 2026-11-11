@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
-# Copyright (C) 2026 Bradley Hawthorne
+# Copyright (C) 2026 Brad Hawthorne
 """tools/git-hooks/commit-msg: the effective author's sign-off, in the trailer block; Assisted-by names a model."""
 import os
 from pathlib import Path

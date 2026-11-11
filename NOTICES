@@ -1,6 +1,6 @@
 Third-party works used by p2nux
 
-p2nux itself is GPL-2.0-only, Copyright (C) 2026 Bradley Hawthorne (LICENSE).
+p2nux itself is GPL-2.0-only, Copyright (C) 2026 Brad Hawthorne (LICENSE).
 The works below are not part of this repository: toolchain/build.sh (1-5)
 and the kernel's build (6, docs/kernel.md) fetch each from its origin and
 check its sha256 before using it. They keep their

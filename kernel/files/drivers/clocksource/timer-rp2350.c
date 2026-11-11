@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Copyright (C) 2026 Bradley Hawthorne
+// Copyright (C) 2026 Brad Hawthorne
 /*
  * RP2350 TIMER0: alarm 0, one CPU, inherited 1 MHz reference tick. TIMER0's 64-bit count is the kernel's one
  * time base: the clocksource timekeeping reads, where SysTick's 24-bit count of the same reference kept time

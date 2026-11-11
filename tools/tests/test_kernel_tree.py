@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
-# Copyright (C) 2026 Bradley Hawthorne
+# Copyright (C) 2026 Brad Hawthorne
 """tools/kernel-tree.py create and sync: a tree is the pinned archive, the layers in order and the owned files."""
 import io
 import json

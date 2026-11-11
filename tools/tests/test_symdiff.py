@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
-# Copyright (C) 2026 Bradley Hawthorne
+# Copyright (C) 2026 Brad Hawthorne
 """kernel-tree.py symdiff: one build may differ from another only in what an allow-list names.
 
 A build with more in it (a development profile over a product one) may differ from the other only in symbols its

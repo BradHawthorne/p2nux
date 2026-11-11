@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
-# Copyright (C) 2026 Bradley Hawthorne
+# Copyright (C) 2026 Brad Hawthorne
 """What the tools share. A tool run as `python3 tools/<tool>.py` has tools/ first on sys.path, so `import bench`
 finds this package.
 

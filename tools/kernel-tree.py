@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
-# Copyright (C) 2026 Bradley Hawthorne
+# Copyright (C) 2026 Brad Hawthorne
 """The kernel tree: created from the pinned kernel.org archive and this repository, built as an identity.
 
 The repository is the only source of what changes upstream Linux. The pin is found by shape, so a re-pin renames it:

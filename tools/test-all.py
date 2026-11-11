@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
-# Copyright (C) 2026 Bradley Hawthorne
+# Copyright (C) 2026 Brad Hawthorne
 """Every host test suite the repository has, run in turn and reported one line a suite. Nothing touches the board.
 
 A suite is its directory's own entry point (tools/tests by unittest discovery). A suite whose needs this host does
