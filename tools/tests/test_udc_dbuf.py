@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
 # Copyright (C) 2026 Brad Hawthorne
-"""The RP2350 USB device's double-buffer arithmetic, compiled from layer 04's rp2350_udc_dbuf.h. One half of a buffer control word, the whole word for one or two halves
+"""The RP2350 USB device's double-buffer arithmetic, compiled from layer 05's rp2350_udc_dbuf.h. One half of a buffer control word, the whole word for one or two halves
 (buffer 1 in the upper 16 bits with the other PID, the selector's reset on a fresh arm), the half the controller
 says to handle, a half's length, and the DPRAM pairs inside the device's kilobyte."""
 import shutil

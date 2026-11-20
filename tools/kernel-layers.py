@@ -144,6 +144,8 @@ def split_finals(series, owned_rows):
 
 def pristine_dir(arg, tmp):
     if arg:
+        if not Path(arg).is_dir():
+            raise SystemExit(f"--pristine {arg}: no such directory (an extracted kernel.org release)")
         return Path(arg)
     pin = KT.load(REPO / KT.pin_rel(KT.RepoView()))
     archive = KT.checked_archive(pin)
@@ -175,6 +177,21 @@ def cmd_create(args):
 
 
 # --- fold --------------------------------------------------------------------------------------------------
+
+def added_upstream(pristine, tree, owned_dests, skip):
+    """Files in TREE that PRISTINE lacks, that no owned row installs and that Linux's .gitignore files do not name: a
+    new source file. fold reads only the archive's files and the owned ones, so it would drop such a file without a
+    word; the caller refuses it instead. Linux ignores every file a build writes, so a built tree adds nothing here."""
+    with tempfile.TemporaryDirectory() as tmp:
+        env = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")   # the tree's ignores alone
+        subprocess.run(["git", "init", "-q", tmp], check=True, env=env)
+        run = subprocess.run(["git", f"--git-dir={tmp}/.git", f"--work-tree={tree}", "ls-files", "-z", "--others",
+                              "--exclude-standard"], check=True, env=env, capture_output=True)
+    rels = [r for r in run.stdout.decode(errors="surrogateescape").split("\0") if r]
+    return sorted(r for r in rels if r not in owned_dests and r.split("/")[0] not in KT.RESERVED
+                  and not KT.excluded(r, skip) and not (Path(pristine) / r).exists()
+                  and not (Path(pristine) / r).is_symlink())
+
 
 def changed_upstream(pristine, tree, owned_dests, skip):
     """Upstream files whose content or mode in TREE differs from PRISTINE: the archive's files only, so a built
@@ -234,6 +251,16 @@ def export(work, count):
             for a, b in zip(heads, heads[1:])]
 
 
+def belongs(work, change, names, commits):
+    """The later layer a change that did not apply belongs in: the first one it applies on. The change is made
+    against the series' end, so the last layer takes it at the latest."""
+    for name, commit in zip(names, commits):
+        git(work, "checkout", "-q", "--detach", commit)
+        if not git(work, "apply", "--check", "--whitespace=nowarn", "-p1", "-", data=change, check=False).returncode:
+            return name
+    return names[-1]
+
+
 def fold(pristine, wanted_files, series, patches, layer_name, work):
     """The series with a change folded into layer_name: [patch bytes per layer], or SystemExit. wanted_files maps
     every path whose final content should change to that content (a tree's upstream files, the split files'
@@ -257,8 +284,9 @@ def fold(pristine, wanted_files, series, patches, layer_name, work):
     git(work, "checkout", "-q", "-b", "fold", commits[at])
     run = git(work, "apply", "--whitespace=nowarn", "-p1", "-", data=change, check=False)
     if run.returncode:
-        raise SystemExit(f"the change does not apply at {layer_name}: it touches what a later layer writes "
-                         f"(fold it into that layer):\n{run.stderr.decode().strip()[:600]}")
+        raise SystemExit(f"the change does not apply at {layer_name}: it touches what a later layer writes; "
+                         f"fold it into {belongs(work, change, names[at + 1:], commits[at + 1:])}:"
+                         f"\n{run.stderr.decode().strip()[:600]}")
     git(work, "add", "-A")
     git(work, "commit", "-q", "--allow-empty", "--amend", "--no-edit")
     for name, commit in zip(names[at + 1:], commits[at + 1:]):
@@ -321,7 +349,49 @@ def rebase_continue(work, series):
     return True, export(work, len(names))
 
 
+def fold_source(tree):
+    """The tree a fold reads must be what create makes from the repository now: the whole series, from the working
+    tree's inputs. fold takes the tree as the series' wanted end, so a tree of fewer layers, or one made before the
+    layers last changed, would fold the difference back out of them: a prefix's tree would empty the later layers."""
+    view, made = KT.tree_inputs(Path(tree))
+    if made.get("repo_inputs") != "working-tree":
+        raise SystemExit(f"refusing: {tree} was created from commit {made.get('repo_inputs')}; fold writes the "
+                         f"working tree's layers, so create the tree from the working tree")
+    if made.get("upto") is not None:
+        raise SystemExit(f"refusing: {tree} holds the layers through {made['upto']}, not the whole series; fold "
+                         f"would take the later layers' changes out of them. Create a tree of the whole series")
+    view = KT.RepoView()
+    now = KT.inputs_record(view, view.json(KT.pin_rel(view)), KT.delta(view), None)
+    moved = [k for k in ("archive_sha256", "delta_sha256", "owned_manifest_sha256") if made.get(k) != now[k]]
+    if moved:
+        raise SystemExit(f"refusing: the repository's inputs changed since {tree} was created ({', '.join(moved)}); "
+                         f"a fold from it would undo the change. Create a new tree")
+
+
+def refresh_records(tree, owned, upstream):
+    """After a fold the tree is what create makes from the new series (fold checked that the series ends at it), so
+    its records are written again: build then takes it, and a second fold from it is checked against the new layers.
+    The manifest holds UPSTREAM's files only, the archive's (a layer creates no file but an owned one), as create's
+    does: a tree built before the fold holds a build's outputs too, which are not upstream files."""
+    tree = Path(tree)
+    view = KT.RepoView()
+    skip = owned.get("exclude_from_tree", [])
+    dests = {row["destination"] for row in owned["files"]}
+    hashes = {}
+    for rel in sorted(upstream):
+        if rel in KT.RESERVED or rel in dests or KT.excluded(rel, skip):
+            continue
+        q = tree / rel
+        hashes[rel] = "link:" + os.readlink(q) if q.is_symlink() else KT.file_sha(q)
+    manifest = (json.dumps(hashes, indent=0, sort_keys=True) + "\n").encode()
+    KT.record(tree, KT.MANIFEST).write_bytes(manifest)
+    made = dict(KT.inputs_record(view, view.json(KT.pin_rel(view)), KT.delta(view), None),
+                manifest_sha256=KT.sha256(manifest), files=len(hashes))
+    KT.record(tree, KT.MARKER).write_text(json.dumps(made, indent=1) + "\n")
+
+
 def cmd_fold(args):
+    fold_source(args.tree)
     series = load_series()
     owned = KT.load(KT.OWNED)
     patches = layer_patches(series)
@@ -329,6 +399,11 @@ def cmd_fold(args):
     with tempfile.TemporaryDirectory() as tmp:
         pristine = pristine_dir(args.pristine, tmp)
         changed = changed_upstream(pristine, args.tree, owned_dests, owned["exclude_from_tree"])
+        added = added_upstream(pristine, args.tree, owned_dests, owned["exclude_from_tree"])
+        if added:
+            raise SystemExit(f"{args.tree} holds files neither upstream's nor owned ({len(added)}), e.g. {added[:5]}: "
+                             f"fold carries neither a new file nor its removal. Make a new file owned "
+                             f"(owned-files.json and its layer), or remove it")
         # a layer is a patch of file contents: a mode or symlink change would be lost in the fold, so it is refused
         for rel in changed:
             p, q = pristine / rel, Path(args.tree) / rel
@@ -340,12 +415,14 @@ def cmd_fold(args):
         wanted.update({rel: (pristine / rel).read_bytes() for rel in carried if (pristine / rel).exists()})
         wanted.update(split_finals(series, owned["files"]))
         new = fold(pristine, wanted, series, patches, args.layer, Path(tmp) / "work")
+        upstream = set(KT.walk(pristine))
     rewritten = []
     for layer, old, data in zip(series["layers"], patches, new):
         if data != old:
             (LAYERS / f"{layer['name']}.patch").write_bytes(data)
             rewritten.append(layer["name"])
-    print(f"folded into {args.layer}: rewrote {', '.join(rewritten) or 'nothing'}")
+    refresh_records(args.tree, owned, upstream)
+    print(f"folded into {args.layer}: rewrote {', '.join(rewritten) or 'nothing'}; {args.tree}'s records follow")
     return 0
 
 

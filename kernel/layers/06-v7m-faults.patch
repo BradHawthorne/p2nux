@@ -1,0 +1,159 @@
+diff --git a/arch/arm/include/asm/v7m.h b/arch/arm/include/asm/v7m.h
+index 4512f7e1918f0000266aeeacd0ca26f3d7d1e684..d2352f148b9dc252a68d480b7779161d1766e165 100644
+--- a/arch/arm/include/asm/v7m.h
++++ b/arch/arm/include/asm/v7m.h
+@@ -34,10 +34,35 @@
+ #define V7M_SCB_SHPR3			0x20
+ 
+ #define V7M_SCB_SHCSR			0x24
++#define V7M_SCB_SHCSR_SVCALLPENDED		(1 << 15)
++#define V7M_SCB_SHCSR_BUSFAULTPENDED		(1 << 14)
++#define V7M_SCB_SHCSR_MEMFAULTPENDED		(1 << 13)
++#define V7M_SCB_SHCSR_USGFAULTPENDED		(1 << 12)
++#define V7M_SCB_SHCSR_PENDED			(V7M_SCB_SHCSR_SVCALLPENDED | \
++						 V7M_SCB_SHCSR_BUSFAULTPENDED | \
++						 V7M_SCB_SHCSR_MEMFAULTPENDED | \
++						 V7M_SCB_SHCSR_USGFAULTPENDED)
+ #define V7M_SCB_SHCSR_USGFAULTENA		(1 << 18)
+ #define V7M_SCB_SHCSR_BUSFAULTENA		(1 << 17)
+ #define V7M_SCB_SHCSR_MEMFAULTENA		(1 << 16)
+ 
++#define V7M_SCB_CFSR			0x28
++#define V7M_SCB_CFSR_MMFSR			0x000000ff
++#define V7M_SCB_CFSR_BFSR			0x0000ff00
++#define V7M_SCB_CFSR_UFSR			0xffff0000
++#define V7M_SCB_CFSR_STKOF			(1 << 20)
++/* MSTKERR, MUNSTKERR, MLSPERR, STKERR, UNSTKERR, LSPERR and STKOF */
++#define V7M_SCB_CFSR_STACKING			0x00103838
++#define V7M_SCB_HFSR			0x2c
++#define V7M_SCB_HFSR_DEBUGEVT			(1 << 31)
++#define V7M_SCB_HFSR_FORCED			(1 << 30)
++#define V7M_SCB_DFSR			0x30
++#define V7M_SCB_DFSR_BKPT			(1 << 1)
++#define V7M_SCB_MMFAR			0x34
++#define V7M_SCB_BFAR			0x38
++
++#define V7M_OVERFLOW_STACK_SIZE		2048
++
+ #define V7M_xPSR_FRAMEPTRALIGN			0x00000200
+ #define V7M_xPSR_EXCEPTIONNO			V7M_SCB_ICSR_VECTACTIVE
+ 
+diff --git a/arch/arm/kernel/Makefile b/arch/arm/kernel/Makefile
+index b36cf0cfd4a765088d96b8e8c92cde42e3d47fb0..f3239c876dcbac46284fa076f82af1f01b0273dd 100644
+--- a/arch/arm/kernel/Makefile
++++ b/arch/arm/kernel/Makefile
+@@ -34,7 +34,7 @@ obj-$(CONFIG_ATAGS_PROC)	+= atags_proc.o
+ obj-$(CONFIG_DEPRECATED_PARAM_STRUCT) += atags_compat.o
+ 
+ ifeq ($(CONFIG_CPU_V7M),y)
+-obj-y		+= entry-v7m.o v7m.o
++obj-y		+= entry-v7m.o fault-v7m.o v7m.o
+ else
+ obj-y		+= entry-armv.o
+ endif
+diff --git a/arch/arm/kernel/entry-v7m.S b/arch/arm/kernel/entry-v7m.S
+index 65769ac52d7b8091c83d55955ee616d7c274f400..0d783f18b86998a27d629d37621dfeaa82c6cf92 100644
+--- a/arch/arm/kernel/entry-v7m.S
++++ b/arch/arm/kernel/entry-v7m.S
+@@ -32,6 +32,86 @@ ENDPROC(__invalid_entry)
+ 
+ strerr:	.asciz	"\nUnhandled exception: IPSR = %08lx LR = %08lx\n"
+ 
++	.align	2
++__fault_entry:
++	@
++	@ HardFault, MemManage, BusFault and UsageFault (fault-v7m.c). r0-r3
++	@ are free: v7m_exception_entry reloads them from the frame.
++	@
++	tst	lr, #EXC_RET_STACK_MASK
++	bne	1f
++#ifdef CONFIG_ARMV8M_STACK_LIMIT
++	@
++	@ On the main stack, only a stack limit violation is handled, also
++	@ when it escalated to HardFault (interrupts masked, or taken at an
++	@ IRQ's priority). sp is just above MSPLIM with no room to rely on,
++	@ so nothing may be pushed before sp moves to the overflow stack,
++	@ with the limit cleared first. r0 and r1 carry sp and the limit to
++	@ the report.
++	@
++	ldr	r0, =BASEADDR_V7M_SCB
++	ldr	r0, [r0, #V7M_SCB_CFSR]
++	tst	r0, #V7M_SCB_CFSR_STKOF
++	beq	__invalid_entry
++	mov	r0, sp
++	.inst.w	0xf3ef810a		@ mrs r1, msplim
++	movs	r2, #0
++	.inst.w	0xf382880a		@ msr msplim, r2
++	ldr	r2, =v7m_overflow_stack + V7M_OVERFLOW_STACK_SIZE
++	mov	sp, r2
++	ldr	r2, =v7m_overflow_stack
++	.inst.w	0xf382880a		@ msr msplim, r2
++	b	v7m_kernel_stack_overflow
++#else
++	b	__invalid_entry
++#endif
++
++	@
++	@ From user space: Thread mode, the process stack and a basic frame.
++	@ After a stacking fault there is no frame at the task's sp: the entry
++	@ reads v7m_no_frame in its place. Every exception the core left
++	@ pending for the task goes with it: an SVC whose frame was not
++	@ stacked, and the fault that the stacking fault was taken over.
++	@
++1:	and	r0, lr, #0x1c
++	cmp	r0, #0x1c
++	bne	__invalid_entry
++	ldr	r0, =BASEADDR_V7M_SCB
++	ldr	r0, [r0, #V7M_SCB_CFSR]
++	ldr	r1, =V7M_SCB_CFSR_STACKING
++	tst	r0, r1
++	beq	2f
++	ldr	r0, =BASEADDR_V7M_SCB
++	ldr	r1, [r0, #V7M_SCB_SHCSR]
++	bic	r1, r1, #V7M_SCB_SHCSR_PENDED
++	str	r1, [r0, #V7M_SCB_SHCSR]
++	ldr	r0, =v7m_no_frame
++	msr	psp, r0
++2:	v7m_exception_entry
++
++	mov	r0, sp
++	push	{r4, lr}
++	bl	v7m_user_fault
++	pop	{r4, lr}
++
++	@
++	@ The signal, fatal or not, is acted on by PendSV on the way back to
++	@ user space, at the kernel's own priority: this exception is at the
++	@ IRQs' priority or above, so the kernel must not run on in it.
++	@ PendSV tail-chains from the return before any Thread mode
++	@ instruction; the barriers make the pending bit seen first.
++	@
++	ldr	r1, =BASEADDR_V7M_SCB
++	mov	r0, #V7M_SCB_ICSR_PENDSVSET
++	str	r0, [r1, V7M_SCB_ICSR]
++	dsb
++	isb
++	ldmia	sp!, {r0-r11}
++	add	sp, #PT_REGS_SIZE-S_IP
++	cpsie	i
++	bx	lr
++ENDPROC(__fault_entry)
++
+ 	.align	2
+ __irq_entry:
+ 	v7m_exception_entry
+@@ -178,10 +258,10 @@ ENTRY(vector_table)
+ 	.long	0			@ 0 - Reset stack pointer
+ 	.long	__invalid_entry		@ 1 - Reset
+ 	.long	__invalid_entry		@ 2 - NMI
+-	.long	__invalid_entry		@ 3 - HardFault
+-	.long	__invalid_entry		@ 4 - MemManage
+-	.long	__invalid_entry		@ 5 - BusFault
+-	.long	__invalid_entry		@ 6 - UsageFault
++	.long	__fault_entry		@ 3 - HardFault
++	.long	__fault_entry		@ 4 - MemManage
++	.long	__fault_entry		@ 5 - BusFault
++	.long	__fault_entry		@ 6 - UsageFault
+ 	.long	__invalid_entry		@ 7 - Reserved
+ 	.long	__invalid_entry		@ 8 - Reserved
+ 	.long	__invalid_entry		@ 9 - Reserved

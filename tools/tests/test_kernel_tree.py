@@ -17,6 +17,7 @@ sys.path.insert(0, str(TOOLS))
 import bench  # noqa: E402
 
 KT = bench.load_tool("kernel_tree", "kernel-tree.py")
+REAL_RUN = subprocess.run    # git still runs under the mocked build
 
 
 def diff(before, after, name):
@@ -157,6 +158,56 @@ class Tree(unittest.TestCase):
         with self.assertRaises(SystemExit):
             KT.install_owned(tree)
 
+    def test_with_upto_every_owned_row_is_still_checked_and_nothing_is_made(self):
+        (self.repo / "kernel/layers/02-b.patch").write_bytes(b"")
+        (self.repo / "kernel/layers/series.json").write_text(json.dumps(
+            {"layers": [{"name": "01-a", "owned": ["drivers/ours.c"]}, {"name": "02-b", "owned": ["../escape.c"]}]}))
+        good = {"source": "src/ours.c", "destination": "drivers/ours.c", "mode": "0644"}
+        for bad in ("../escape.c", "/tmp/abs.c"):
+            self.owned([good, {"source": "src/ours.c", "destination": bad, "mode": "0644"}])
+            with self.assertRaises(SystemExit, msg=bad) as stop:
+                self.create(self.build / "tree", upto="01-a")     # the bad row is 02-b's, past the prefix
+            self.assertIn("not a plain relative path", str(stop.exception))
+            self.assertFalse((self.build / "tree").exists(), bad)
+
+    def test_a_series_entry_with_no_owned_row_is_refused(self):
+        (self.repo / "kernel/layers/series.json").write_text(json.dumps(
+            {"layers": [{"name": "01-a", "owned": ["drivers/ours.c", "drivers/gone.c"]}]}))
+        with self.assertRaises(SystemExit) as stop:
+            self.create(self.build / "tree", upto="0")
+        self.assertIn("drivers/gone.c (in 01-a)", str(stop.exception))
+        self.assertFalse((self.build / "tree").exists())
+
+    def test_an_owned_mode_other_than_0644_or_0755_is_refused(self):
+        for mode in ("4777", "0666", "0775", "2755", "644"):
+            self.owned([{"source": "src/ours.c", "destination": "drivers/ours.c", "mode": mode}])
+            with self.assertRaises(SystemExit, msg=mode) as stop:
+                self.create(self.build / "tree")
+            self.assertIn("mode", str(stop.exception))
+            self.assertFalse((self.build / "tree").exists(), mode)
+        self.owned([{"source": "src/ours.c", "destination": "drivers/ours.c", "mode": "0755"}])
+        self.create(self.build / "tree")
+        self.assertEqual((self.build / "tree/drivers/ours.c").stat().st_mode & 0o7777, 0o755)
+
+    def test_a_refused_create_leaves_no_tree(self):
+        (self.repo / "kernel/layers/01-a.patch").write_bytes(diff("int x;\n", "int y;\n", "init/main.c"))
+        with self.assertRaises(SystemExit) as stop:
+            self.create(self.build / "tree")              # extracted, then the layer does not apply
+        self.assertIn("01-a.patch does not apply", str(stop.exception))
+        self.assertFalse((self.build / "tree").exists())
+        self.owned([{"source": "src/missing.c", "destination": "drivers/ours.c", "mode": "0644"}])
+        with self.assertRaises(Exception):
+            self.create(self.build / "tree")              # a source that is not there: read before anything is made
+        self.assertFalse((self.build / "tree").exists())
+
+    def test_a_missing_archive_is_refused_with_how_to_fetch_it(self):
+        (self.build / "linux-9.9.tar.xz").unlink()
+        with self.assertRaises(SystemExit) as stop:
+            self.create(self.build / "tree")
+        self.assertIn("no archive at", str(stop.exception))
+        self.assertIn("curl -fL -o", str(stop.exception))
+        self.assertFalse((self.build / "tree").exists())
+
     def test_a_source_outside_the_repository_is_refused(self):
         for source in ("../outside.c", "/etc/hostname"):
             with self.assertRaises(SystemExit, msg=source):
@@ -185,11 +236,13 @@ class Tree(unittest.TestCase):
 
     def build_args(self, tree, out, **kw):
         return type("A", (), dict(dict(tree=str(tree), identity="t", out=str(out), no_pins=False, jobs=1,
-                                       toolchain_bin=None, dev_tree=False), **kw))()
+                                       toolchain_bin=None, dev_tree=False, no_expect=False), **kw))()
 
     def fake_run(self, compile_rc):
         def run(cmd, **kw):
             name = Path(cmd[0]).name
+            if name == "git":
+                return REAL_RUN(cmd, **kw)
             if name == "x-gcc" and "--version" in cmd:
                 return subprocess.CompletedProcess(cmd, 0, "x-gcc 1\n", "")
             if name == "x-ld":
@@ -210,6 +263,15 @@ class Tree(unittest.TestCase):
             KT.cmd_build(self.build_args(tree, out))
         self.assertIn("already holds a run", str(stop.exception))
         self.assertEqual((out / "RESULT.json").read_text(), '{"matches_expected": true}\n')
+
+    def test_an_out_that_is_a_file_is_refused_as_one(self):
+        tree, out = self.build / "tree", self.build / "out"
+        self.create(tree)
+        out.write_text("keep\n")
+        with self.assertRaises(SystemExit) as stop:
+            KT.cmd_build(self.build_args(tree, out))
+        self.assertIn("is not a directory", str(stop.exception))
+        self.assertEqual(out.read_text(), "keep\n")
 
     def test_a_failed_build_records_its_failure(self):
         tree, out = self.build / "tree", self.build / "out"
@@ -265,6 +327,79 @@ class Tree(unittest.TestCase):
             KT.cmd_build(self.build_args(tree, self.build / "out"))
         self.assertIn("inputs changed since this tree was created", str(stop.exception))
 
+    def test_a_tree_is_fresh_until_built(self):
+        tree = self.build / "tree"
+        self.create(tree)
+        self.assertTrue(KT.fresh(tree))
+        (tree / "vmlinux").write_text("")
+        self.assertFalse(KT.fresh(tree))
+
+    def ident(self, **kw):
+        spec = json.loads((self.repo / "kernel/identities/t.json").read_text())
+        spec.update(kw)
+        (self.repo / "kernel/identities/t.json").write_text(json.dumps({k: v for k, v in spec.items() if v is not None}))
+
+    def test_an_identity_with_no_expected_hash_is_refused_unless_asked_and_then_only_on_a_fresh_tree(self):
+        tree = self.build / "tree"
+        self.create(tree)
+        self.ident(expect=None)
+        with self.assertRaises(SystemExit) as stop:
+            KT.cmd_build(self.build_args(tree, self.build / "out1"))
+        self.assertIn("has no expected hash", str(stop.exception))
+        with mock.patch.object(KT.subprocess, "run", side_effect=self.fake_run(compile_rc=1)):
+            with self.assertRaises(SystemExit):
+                KT.cmd_build(self.build_args(tree, self.build / "out2", no_expect=True))
+        result = json.loads((self.build / "out2/RESULT.json").read_text())
+        self.assertEqual((result["stage"], result["tree_fresh"]), ("compile", True))
+        # the run above left a .config: the tree is built now, and a first measurement from it is refused
+        with self.assertRaises(SystemExit) as stop:
+            KT.cmd_build(self.build_args(tree, self.build / "out3", no_expect=True))
+        self.assertIn("was built before", str(stop.exception))
+
+    def test_a_built_tree_with_an_expected_hash_is_recorded_as_not_fresh(self):
+        tree = self.build / "tree"
+        self.create(tree)
+        (tree / ".config").write_text("CONFIG_X=y\n")
+        with mock.patch.object(KT.subprocess, "run", side_effect=self.fake_run(compile_rc=1)):
+            with self.assertRaises(SystemExit):
+                KT.cmd_build(self.build_args(tree, self.build / "out"))
+        self.assertIs(json.loads((self.build / "out/RESULT.json").read_text())["tree_fresh"], False)
+
+    def test_an_identity_config_that_leaves_the_repository_is_refused(self):
+        tree = self.build / "tree"
+        self.create(tree)
+        for rel in ("../outside.config", "/etc/passwd", "kernel/../../x"):
+            self.ident(config=rel)
+            out = self.build / f"out-{abs(hash(rel))}"
+            with mock.patch.object(KT.subprocess, "run", side_effect=self.fake_run(compile_rc=1)):
+                with self.assertRaises(SystemExit) as stop:
+                    KT.cmd_build(self.build_args(tree, out))
+            self.assertIn("not a plain relative path", str(stop.exception), rel)
+
+    def test_a_pinned_identity_s_config_is_read_from_its_commit(self):
+        run = lambda *a: subprocess.run(["git", "-C", str(self.repo), *a], check=True, capture_output=True).stdout
+        run("init", "-q")
+        run("config", "user.email", "t@example.invalid")
+        run("config", "user.name", "t")
+        run("add", "-A")
+        run("commit", "-q", "-m", "a")
+        commit = run("rev-parse", "HEAD").decode().strip()
+        (self.repo / "kernel/identities/t.config").write_text("CONFIG_EDITED=y\n")   # the working tree moves on
+        self.ident(tree_commit=commit)
+        tree = self.build / "tree"
+        KT.cmd_create(type("A", (), {"dest": str(tree), "commit": commit, "upto": None})())
+        with mock.patch.object(KT.subprocess, "run", side_effect=self.fake_run(compile_rc=1)):
+            with self.assertRaises(SystemExit):
+                KT.cmd_build(self.build_args(tree, self.build / "out"))
+        self.assertEqual((tree / ".config").read_text(), "CONFIG_X=y\n")
+        self.assertEqual(json.loads((self.build / "out/RESULT.json").read_text())["stage"], "compile")
+
+    def test_a_path_that_holds_the_repository_is_refused(self):
+        for path in (self.repo, self.repo.parent):
+            with self.assertRaises(SystemExit):
+                KT.outside_repo(path, "tree")
+        KT.outside_repo(self.build / "x", "tree")
+
 
 class Repository(unittest.TestCase):
     def test_one_pin_and_every_identity_has_its_config(self):
@@ -273,6 +408,7 @@ class Repository(unittest.TestCase):
             spec = json.loads(ident.read_text())
             self.assertTrue((KT.REPO / spec["config"]).is_file(), ident.name)
             self.assertIn("image_sha256", spec["expect"], ident.name)
+            KT.safe_rel(spec["config"], "identity config")
             KT.series_names(KT.RepoView(), spec.get("upto"))      # names a layer of the series, or 0
 
 

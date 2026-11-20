@@ -51,6 +51,11 @@
       "source": "kernel/files/drivers/usb/gadget/udc/rp2350_udc_dbuf.h",
       "destination": "drivers/usb/gadget/udc/rp2350_udc_dbuf.h",
       "mode": "0644"
+    },
+    {
+      "source": "kernel/files/arch/arm/kernel/fault-v7m.c",
+      "destination": "arch/arm/kernel/fault-v7m.c",
+      "mode": "0644"
     }
   ]
 }

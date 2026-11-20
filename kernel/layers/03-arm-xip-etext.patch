@@ -1,0 +1,27 @@
+diff --git a/arch/arm/kernel/vmlinux-xip.lds.S b/arch/arm/kernel/vmlinux-xip.lds.S
+index 5afb725998ec0ae250c3a5d79c062e7178504563..7beea9d7f1a6fc4df40a192f80cf32a4cf8b598c 100644
+--- a/arch/arm/kernel/vmlinux-xip.lds.S
++++ b/arch/arm/kernel/vmlinux-xip.lds.S
+@@ -58,6 +58,13 @@ SECTIONS
+ 		ARM_TEXT
+ 	}
+ 
++	/*
++	 * As in vmlinux.lds.S: the read-only data that follows is not text,
++	 * and hardened usercopy refuses any copy to user space from
++	 * _stext .. _etext.
++	 */
++	_etext = .;			/* End of text section */
++
+ 	RO_DATA(PAGE_SIZE)
+ 
+ 	. = ALIGN(4);
+@@ -71,8 +78,6 @@ SECTIONS
+ 	ARM_UNWIND_SECTIONS
+ #endif
+ 
+-	_etext = .;			/* End of text and rodata section */
+-
+ 	ARM_VECTORS
+ 	INIT_TEXT_SECTION(8)
+ 	.exit.text : {

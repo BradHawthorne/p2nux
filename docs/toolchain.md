@@ -9,15 +9,18 @@ code without an MMU, each with its own data.
 On a Linux host (measured on Ubuntu 24.04, x86-64, host GCC 13.3):
 
 ```bash
-sudo apt-get install -y build-essential flex bison gawk texinfo zlib1g-dev curl
+sudo apt-get install -y build-essential flex bison gawk texinfo zlib1g-dev curl bc xz-utils git python3
 toolchain/build.sh --paths             # the paths it will use, checked; nothing fetched or built
 toolchain/build.sh                     # about 9 minutes with 32 jobs; installs into $P2NUX_BUILD/toolchain
 ```
 
 `$P2NUX_BUILD` defaults to `~/p2linux-build`. A first argument chooses another install prefix, which must be outside
-the repository. Sources are cached in `$P2NUX_BUILD/sources`, the build runs in `$P2NUX_BUILD/toolchain-build`
+the repository. Each of its paths (the workspace, the prefix, the sources, the work directory) is refused when it is
+the repository, lies inside it, or holds it, so a clone of the repository inside `$P2NUX_BUILD` is refused; the kernel
+tools refuse the same workspace (`tools/bench/paths.py`), and a tree or a run directory that holds the repository. Sources are cached in `$P2NUX_BUILD/sources`, the build runs in `$P2NUX_BUILD/toolchain-build`
 (emptied at the start, about 6.6 GB at the end; delete it afterwards), and the tools are
-`$P2NUX_BUILD/toolchain/bin/arm-uclinuxfdpiceabi-*`. The last lines name the versions:
+`$P2NUX_BUILD/toolchain/bin/arm-uclinuxfdpiceabi-*`. bc, xz-utils, git and python3 are not the toolchain's: the
+kernel build and the tools need them ([kernel.md](kernel.md)). The last lines name the versions:
 
 ```
 toolchain: done: arm-uclinuxfdpiceabi-gcc (GCC) 16.1.0; GNU ld (GNU Binutils) 2.46.0.20260210

@@ -5,24 +5,34 @@ with only the layers beneath it, and each enters this repository with a record t
 stands between it and upstream Linux, and what is still to do. "Open" lines are known work, done in later steps,
 each one rebuilt and retested.
 
-## Layer 1: the RP2350 SoC core (01-04)
+Numbering: 03-arm-xip-etext entered the series on 2026-11-12, and the layers after it moved up by one. Records and
+build outputs from before that date call `04-rp2350-soc`, `05-rp2350-udc` and `06-v7m-faults` 03, 04 and 05.
 
-It boots the Adafruit Fruit Jam (RP2350B, Cortex-M33, no MMU, 8 MiB of PSRAM) to a shell over USB-CDC. The
-`rp2350-layer1` identity's xipImage (`4cb0a3a9`; with its slot header, `c71e0402`) is byte for byte the Image that
-booted on 2026-11-02, built there from the project's earlier tree. Its comments and Kconfig entries were rewritten
-for this repository, and an unused `select` removed ([provenance.md](provenance.md)); its code was not changed.
+## Layer 1: the RP2350 SoC core (01-05)
+
+It boots the Adafruit Fruit Jam (RP2350B, Cortex-M33, no MMU, 8 MiB of PSRAM) to a shell over USB-CDC. On the pin,
+Linux 7.3.4, the `rp2350-layer1` identity's xipImage before layer 03 (`7663227b`, 1,764,396 bytes) booted the board
+to its shell on 2026-11-11 with no warning, error or BUG in its boot log. It was not sound: the first `ls /dev` or
+`ls /proc` hit a hardened-usercopy BUG, the kernel hung, and the watchdog reset the board (layer 03, below). On
+Linux 7.3.1, the pin before, the same layers built `4cb0a3a9` (with its slot header, `c71e0402`), byte for byte
+the Image that booted on 2026-11-02 from the project's earlier tree, with the same fault: its comments and Kconfig
+entries were rewritten for this repository, and an unused `select` removed ([provenance.md](provenance.md)), and
+its code was not changed. With layer 03 the identity builds `5efdb856` (1,764,396 bytes, byte for byte from a fresh
+tree, 2026-11-12); that Image has not yet run on the board.
 
 | Layer | What | Upstream as |
 | --- | --- | --- |
-| 01-nommu-mremap-vma-tree | `do_mremap()` on no-MMU changes `vm_end` without updating the VMA tree: a use-after-free reachable from user space, present in mainline | a fix to linux-mm, cc stable |
+| 01-nommu-mremap-vma-tree | `do_mremap()` on no-MMU changes `vm_end` without updating the VMA tree: a use-after-free reachable from user space, present in mainline since v6.1; the stale range is public on linux-mm since July 2026 | a fix to linux-mm, cc stable |
 | 02-nommu-rlimit-as | no-MMU counts `total_vm` exactly and checks `RLIMIT_AS` in mmap and mremap | a feature, to linux-mm |
-| 03-rp2350-soc | the SoC on v7-M: Kconfig, the machine, TIMER0, the NVIC's priority bits, the Armv8-M stack limit, atomics without the exclusive monitor | the platform series |
-| 04-rp2350-udc | the RP2350 USB device controller in the gadget framework; with `g_serial` it is the console, since the bench has no UART link | the platform series, its console patch |
+| 03-arm-xip-etext | an XIP kernel ends `_etext` with the text, as `vmlinux.lds.S` does, so hardened usercopy no longer takes the read-only data for kernel text | a fix, to linux-arm-kernel (RMK), cc stable |
+| 04-rp2350-soc | the SoC on v7-M: Kconfig, the machine, TIMER0, the NVIC's priority bits, the Armv8-M stack limit, atomics without the exclusive monitor | the platform series |
+| 05-rp2350-udc | the RP2350 USB device controller in the gadget framework; with `g_serial` it is the console, since the bench has no UART link | the platform series, its console patch |
 
 ### The checklist
 
-1. **Layer.** 01-02 are fixes any no-MMU Linux wants, sent before the platform. 03-04 are layer 1.
-2. **Shared kernel files.** 03 changes `arch/arm/Kconfig` and `Makefile`, the atomics, bitops and cmpxchg headers,
+1. **Layer.** 01-02 are fixes any no-MMU Linux wants and 03 one any ARM XIP kernel with hardened usercopy wants,
+   sent before the platform. 04-05 are layer 1.
+2. **Shared kernel files.** 03 changes `arch/arm/kernel/vmlinux-xip.lds.S` (its own section, below). 04 changes `arch/arm/Kconfig` and `Makefile`, the atomics, bitops and cmpxchg headers,
    `entry-v7m.S`, `irq.c`, `call_with_stack.S`, `mm/nommu.c`, `proc-v7m.S`, `irq-nvic.c` and the clocksource
    Makefile. Each is one of:
    - the Armv8-M Mainline stack limit (MSPLIM and PSPLIM) in the entry code, the IRQ stack and `call_with_stack`: a
@@ -50,14 +60,163 @@ for this repository, and an unused `select` removed ([provenance.md](provenance.
 8. **Names.** Open: the machine is `mach-fruitjam` and `ARCH_FRUITJAM` today; upstream it is `ARCH_RP2350`, with
    the board in the device tree. The rename is its own step, rebuilt and retested.
 9. **Licence and provenance.** Met: every file is GPL-2.0-only with the owner's copyright, ip-check passes, and every
-   file was compared with the projects it could have come from ([provenance.md](provenance.md), 2026-11-02). The
+   file of 01-02 and 04-05 was compared with the projects it could have come from ([provenance.md](provenance.md),
+   2026-11-02); layers 03 and 06 came later and have their own records (Layer 03, item 4; Layer 06, item 5). The
    UDC's register defines, which had the pico-sdk's form, are the datasheet's now, and the device tree cites the
-   datasheet. One line of 03, `select HAVE_ARCH_PFN_VALID if MMU || !ARM_SINGLE_ARMV7M`, is also jserv/cortexm-linux's
+   datasheet. One line of 04, `select HAVE_ARCH_PFN_VALID if MMU || !ARM_SINGLE_ARMV7M`, is also jserv/cortexm-linux's
    patch 0011, Jim Huang's, and his analysis is credited. Open: whether that line goes upstream as his patch or as
    ours crediting him.
-10. **Upstream style.** `checkpatch.pl --strict` (2026-11-02): the patches 01, 02 and 04 have no errors (04 no
-    warnings either); 03 has 2 errors and 7 warnings; the owned C files have no errors, 9 warnings and 108 checks,
+10. **Upstream style.** `checkpatch.pl --strict` (2026-11-02): the patches 01, 02 and 05 have no errors (05 no
+    warnings either); 04 has 2 errors and 7 warnings; the owned C files have no errors, 9 warnings and 108 checks,
     the UDC most of them, and the DTS 26 checks. Every prefix builds. Open: all of it clean before the RFC, plus
     `W=1` and sparse.
 11. **Disclosure.** Met in this repository: every commit carries `Assisted-by` and the owner's `Signed-off-by`. Open:
-    the series sent to Linux carries only the owner's sign-off, and the cover letter says how the tools were used.
+    a patch sent to Linux carries only the owner's sign-off and no tag for the tool: Linux's
+    `Documentation/process/generated-content.rst` (v7.4-rc2) asks instead that each changelog say which tool was
+    used, for which parts, and how the change was tested, and `coding-assistants.rst` there no longer defines an
+    `Assisted-by` tag.
+
+### Known defects in 05-rp2350-udc
+
+An adversarial review on 2026-11-11 found these in the UDC as this repository carries it. A reworked driver, with
+its clock and resets from the device tree, is measured on the board and replaces this one in a later commit.
+
+- `USB_UDC_RP2350` is `bool`, so with `USB_GADGET=m` the driver silently drops out of the build.
+- OUT data the controller has already acknowledged can be dropped, and the data PID can be rewound past a received
+  packet.
+- It serves exactly three fixed endpoints, named for this board, so gadget functions beyond `g_serial` (an HID
+  function's interrupt endpoint, for one) do not bind.
+- An endpoint abort can busy-wait up to 1 ms in hard IRQ: four at every bus reset and one at every SETUP (not
+  measured).
+- Probe and remove leave the controller powered and out of reset after a later failure.
+- `__attribute__((__noipa__))` is GCC-only.
+
+## Layer 03: the XIP kernel's `_etext`
+
+Mainline's `arch/arm/kernel/vmlinux-xip.lds.S` sets `_etext` after `RO_DATA`, the exception table and the unwind
+sections, where `vmlinux.lds.S` sets it at the end of the text. With `HARDENED_USERCOPY=y`, which layer 1's config
+has, `check_kernel_text_object()` refuses any copy to user space from `_stext` .. `_etext`, so on an XIP kernel
+every `copy_to_user()` of a constant in `.rodata` is reported as a kernel text exposure and ends in `BUG()`. The
+first `getdents()` of any libfs directory is enough: `dir_emit_dots()` passes the `"."` literal from `.rodata` to
+`filldir()`.
+
+On the board, 2026-11-11, in a test build of layer 1 on 7.3.4 that keeps pstore's console across the reset, an `ls`
+hung the kernel and the watchdog reset the board; pstore kept `usercopy: Kernel memory exposure attempt detected
+from kernel text (offset 1337963, size 1)!`. The identities' Images before 03, `7663227b` (`rp2350-layer1`) and
+`4f7015e0` (`rp2350-faults`), have the same linker script and config: their `_etext` (`0x1028abdc` in `7663227b`)
+lies past `__start_rodata` (`0x1023e000`). The boot log does not show it, because nothing copies from `.rodata` to
+user space before init's first directory listing. In QEMU (mps2-an385, `mps2_defconfig` with `XIP_KERNEL=y`,
+`XIP_PHYS_ADDR=0x20000000` and `HARDENED_USERCOPY=y`) mainline gives the same report, from `filldir` through
+`dir_emit_dots` and `dcache_readdir` to `sys_getdents`, and with 03 `/`, `/dev`, `/proc`, `/proc/self`, `/sys` and a
+tmpfs all list in full. The earlier QEMU runs of these layers did not catch it, as they were not XIP.
+
+03 sets `_etext = .;` directly after the `.text` output section, before `RO_DATA`, with a comment that says why, and
+removes the old line. `_exiprom` still bounds the XIP area. The other users of `_etext` (kallsyms, profile,
+dma-debug and the boot `Memory:` report) now see the text range they see on a non-XIP kernel. In the 2026-11-12
+builds, `_etext` is `0x1023dc0c` in `rp2350-layer1` and `0x1023df2c` in `rp2350-faults`, both before
+`__start_rodata` at `0x1023e000`; the Images keep their sizes, 1,764,396 and 1,764,412 bytes.
+
+The project's reference 7.3.1 tree carried an equivalent change (`_etext` moved before `RO_DATA` under its
+`CONFIG_ARM_PMSAV8_TASK_WINDOWS`). That option is not part of the upstream-shaped layers, so the change was lost with
+them: the 7.3.1 layer-1 Image of 2026-11-02 already had `_etext` past `.rodata`.
+
+### The checklist
+
+1. **Layer.** A mainline fix for every ARM XIP kernel with hardened usercopy, nothing in it the RP2350's; it goes
+   before the platform. Upstream as a fix to linux-arm-kernel (Russell King's tree), `Fixes:` the commit that enabled
+   hardened usercopy on ARM, cc stable.
+2. **Shared kernel files.** `arch/arm/kernel/vmlinux-xip.lds.S` only; the file is the same in 7.3.4 and in mainline
+   (v7.4-rc2, the upstream patch's base), so the layer is the upstream patch's diff.
+3. **Upstream style.** `checkpatch.pl --strict --no-signoff` (2026-11-12): the layer has no errors, warnings or
+   checks. The upstream patch, with its changelog, has 2 warnings: a quoted log line over 75 characters, and the
+   `Fixes:` id, which the shallow clone checked could not resolve.
+4. **Licence and provenance.** Our own patch to GPL-2.0 Linux: one moved line and a comment, in the form
+   `vmlinux.lds.S` already uses. ip-check passes.
+5. **Open.**
+   - The board has not yet run an Image with 03: `ls /dev` and `ls /proc` on `5efdb856` and `eda02297` settle it.
+   - The upstream changelog's RP2350 sentence waits on that run, and its `Fixes:` id is to be checked against
+     mainline's full history.
+
+## Layer 06: ARMv7-M and ARMv8-M Mainline faults
+
+Mainline v7-M sends every fault to `__invalid_entry`, which prints the registers and spins: a user program's bad
+pointer, undefined instruction, breakpoint or overrun stack stops the machine. With an ARMv8-M stack limit (layer
+04's MSPLIM), a kernel stack overflow faults where the handler has no room, and the core locks up with nothing
+printed.
+
+06 routes HardFault, MemManage, BusFault and UsageFault to `__fault_entry` (`arch/arm/kernel/entry-v7m.S`,
+`fault-v7m.c`, the SCB fields in `asm/v7m.h`):
+
+- **From user space** (Thread mode, process stack, basic frame) the fault becomes the task's signal: SIGSEGV,
+  SIGBUS, SIGILL, SIGFPE, or SIGTRAP for a BKPT with no debugger, with the address the core reports. Each fault is
+  classified by its own field of CFSR, since another field may belong to a fault still pending.
+- **The signal is acted on by PendSV**, at the kernel's own priority. The faults are at the IRQs' priority or above,
+  so the kernel must not run on in them: the entry pends PendSV, with a `dsb; isb` so that it is seen before the
+  return, and PendSV tail-chains before any Thread mode instruction.
+- **A stacking fault** leaves no frame at the task's sp. The entry reads a zeroed frame of the kernel's in its
+  place, clears every exception the core left pending for the task (an unstacked SVC, the fault the stacking fault
+  was taken over) and their status, and the task ends by a signal it cannot catch.
+- **A stack limit violation on the main stack**, taken as a UsageFault or, with interrupts masked or at an IRQ's
+  priority, escalated to HardFault, moves to a 2 KiB overflow stack before anything is pushed, with MSPLIM cleared
+  first, and panics with the stack pointer and the limit; when sp is above the limit, the core stacked the fault's
+  frame there, and the panic first names the overflowing code's pc and lr from it. Measured: the core refuses the
+  access or stack pointer update that would cross the limit, and leaves sp at or just above it, so the handler has
+  no room it can rely on.
+- **Any other fault keeps the fatal path**, a fault in the kernel among them. On no-MMU the kernel's user accesses
+  have no fixups, so a bad pointer passed to a system call still stops the machine.
+
+Measured on the Fruit Jam, 2026-11-11, with a test build of identity `rp2350-faults`'s tree as it was then
+(`dcf6c44f`): today's code without layer 03 and without the pc and lr line, plus CONFIG_LKDTM, two test-only LKDTM crash types (overflow with interrupts off; small frames), and an
+initramfs probe harness that logs to the kernel log and then starts the board's own root. Each probe runs in a
+vforked child; "parent sleeps" means the parent is in `sleep(2)`, not waiting, when the child faults.
+
+| Probe | Before 06 | With 06 |
+| --- | --- | --- |
+| undefined instruction | machine stops | SIGILL, cfsr `00010000` |
+| load from `0xf0000000` | machine stops | SIGBUS, addr `f0000000`, cfsr `00008200` |
+| a handler for that SIGBUS | machine stops | the handler runs, with si_addr `0xf0000000` |
+| sp set to 0, then `svc`; then a spin | machine stops | SIGBUS (stacking fault), cfsr `00001000` |
+| the same, parent sleeping | machine stops | SIGBUS; the parent wakes 2 s later |
+| sp set to 0, then `udf`, parent waiting or sleeping | machine stops | SIGBUS for the child only: no other task signalled |
+| `bkpt` | machine stops (HardFault) | SIGTRAP `TRAP_BRKPT`, hfsr `80000000` |
+| LKDTM `EXHAUST_STACK` | lockup | panic: `sp 1113e1b0 limit 1113e000 cfsr 00100000`, kept by pstore |
+| overflow with interrupts off | lockup | panic, escalated: `hfsr 40000000`, kept by pstore |
+| overflow in small frames | lockup | panic with sp at the limit, `sp 1113e000 limit 1113e000` |
+
+init ran every probe and then started the board's shell. The same probes pass in QEMU on Cortex-M3 (mps2-an385)
+and Cortex-M33 (mps2-an505, with the stack limit). The pc and lr line was added after the board run and tested in
+QEMU only: on mps2-an505, LKDTM `EXHAUST_STACK` printed `kernel stack overflow at pc recursive_loop+0x5/0x74 lr
+recursive_loop+0x64/0x74` before the panic. The identity's Image with it was `4f7015e0`, 1,764,412 bytes, built byte
+for byte from a fresh tree; with layer 03 it is `eda02297`, the same size, built byte for byte from a fresh tree on
+2026-11-12. The board has run neither. The user rows' "before" is mainline's `__invalid_entry`; the
+overflow rows' "before" is QEMU's (`Lockup: can't escalate 3 to HardFault`), not measured on the board.
+
+The adversarial review of the first form (2026-11-11) found what this table now covers: the fatal path ran in the
+fault's own context, at priority 0, and hung the machine when no other task returned to user space; a stacking
+fault's original fault stayed pending and was delivered to whichever task returned next (init: a panic); an
+overflow with interrupts off locked up. The board's first table passed only because its parent was in `wait4`.
+
+### The checklist
+
+1. **Layer.** Generic v7-M and v8-M Mainline: nothing in it is the RP2350's. The stack-limit path is built only
+   with CONFIG_ARMV8M_STACK_LIMIT, and runs only when CFSR.STKOF is set.
+2. **Shared kernel files.** `arch/arm/kernel/Makefile`, `entry-v7m.S` and `asm/v7m.h`; `fault-v7m.c` is new.
+3. **Upstream as** two patches to linux-arm-kernel, offered in the ARMv8-M thread: user faults as signals, then the
+   kernel stack overflow (which depends on the MSPLIM patch from 04).
+4. **Upstream style.** `checkpatch.pl --strict --no-signoff` of v7.3.4 (2026-11-11): the 06 patch has no errors or
+   warnings and 8 checks, each "Prefer using the BIT macro" (the SCB field defines in `asm/v7m.h`); `fault-v7m.c`
+   (`-f`) has no errors, 2 warnings ("Possible unnecessary KERN_ERR" and "KERN_INFO") and no checks. Open: clean
+   before it is sent.
+5. **Licence and provenance.** `fault-v7m.c` is GPL-2.0-only with the owner's copyright, and ip-check passes. Open:
+   [provenance.md](provenance.md)'s donor comparison (2026-11-02) predates 06, and no comparison of `fault-v7m.c` or
+   the 06 patch is recorded.
+6. **Open.**
+   - **Series order:** 04 turns on MSPLIM and DIV_0_TRP before 06 can handle them, so a tree at 04 hangs where 06
+     would signal or panic: for upstream, 06 goes first.
+   - The MSPLIM instructions are `.inst.w`, as in 04, since `-march=armv7-m` has no name for MSPLIM.
+   - Imprecise BusFaults (IMPRECISERR) are given to the current task with no address, and one taken in the kernel
+     stops the machine. Whether the RP2350 reports a user store to a closed peripheral as imprecise is unmeasured.
+   - The panic names the overflowing code's pc and lr only when the core stacked a frame (sp above the limit),
+     and gives no backtrace. Its line is not yet measured on the board.
+   - A BKPT is reported at its own pc; a handler that returns runs it again, as on other ARM Linux.
+   - The probe harness is a test program of the review's, not yet a program of this repository.

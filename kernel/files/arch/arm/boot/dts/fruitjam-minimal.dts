@@ -9,7 +9,7 @@
 	compatible = "adafruit,fruit-jam";
 
 	chosen {
-		bootargs = "earlycon=pl011,0x40070000,3000000n8 console=ttyAMA0,3000000n8 console=ttyFJ0 root=mtd:userland rootfstype=romfs init=/init";
+		bootargs = "earlycon=pl011,0x40070000,3000000n8 console=ttyAMA0,3000000n8 root=mtd:userland rootfstype=romfs init=/init";
 		stdout-path = "serial0:3000000n8";
 		/*
 		 * A slot for the boot seed, not a seed: tools/embed-fruitjam-dtb.py turns this property into
@@ -177,7 +177,7 @@
 		status = "okay";
 	};
 
-	/* the TRNG as the kernel's hwrng (rp2350-rng.c), woken by its interrupt (AD-27) */
+	/* the TRNG, a source for the kernel's hwrng, woken by its interrupt */
 	trng: rng@400f0000 {
 		compatible = "raspberrypi,rp2350-trng";
 		reg = <0x400f0000 0x200>;

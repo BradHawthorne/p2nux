@@ -47,6 +47,12 @@ class Symdiff(unittest.TestCase):
         rc, rep = self.symdiff(names=["dev_helper"], objects=["drivers/dev/*.o"])
         self.assertEqual((rc, rep["not_allowed"], rep["unused_patterns"]), (0, [], []))
 
+    def test_the_allow_list_is_required(self):
+        got = subprocess.run([sys.executable, str(TOOL), "symdiff", str(self.a), str(self.b)], capture_output=True,
+                             text=True)
+        self.assertEqual(got.returncode, 2)
+        self.assertIn("--allow", got.stderr)
+
     def test_a_difference_not_named_fails(self):
         rc, rep = self.symdiff(objects=["drivers/dev/*.o"])
         self.assertEqual((rc, rep["not_allowed"]), (1, ["dev_helper t 8"]))
@@ -63,11 +69,14 @@ class Symdiff(unittest.TestCase):
     def test_empty_or_malformed_evidence_fails(self):
         (self.a / "symbols.txt").write_text("")
         (self.b / "symbols.txt").write_text("malformed output\n")
-        got = subprocess.run([sys.executable, str(TOOL), "symdiff", str(self.a), str(self.b)], capture_output=True)
+        allow = self.tmp / "allow.json"
+        allow.write_text(json.dumps({"allowed_symbol_patterns": [], "allowed_object_patterns": []}))
+        got = subprocess.run([sys.executable, str(TOOL), "symdiff", str(self.a), str(self.b), "--allow", str(allow)],
+                             capture_output=True)
         self.assertEqual(got.returncode, 1)
         (self.b / "symbols.txt").write_text("00001000 00000010 T shared_fn\n")
-        got = subprocess.run([sys.executable, str(TOOL), "symdiff", str(self.a), str(self.b)], capture_output=True,
-                             text=True)
+        got = subprocess.run([sys.executable, str(TOOL), "symdiff", str(self.a), str(self.b), "--allow", str(allow)],
+                             capture_output=True, text=True)
         self.assertEqual(got.returncode, 1)
         self.assertIn("no sized symbol", got.stderr)
 

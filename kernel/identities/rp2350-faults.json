@@ -1,0 +1,14 @@
+{
+  "_doc": "Layer 1 with the v7-M faults layer (06): user faults as signals, delivered by PendSV; a kernel stack overflow, also escalated to HardFault, as a panic that names the overflowing pc and lr. Same config as rp2350-layer1. With the XIP _etext fix (03, 2026-11-12) it builds byte for byte from a fresh tree, eda02297, 1,764,412 bytes; this Image has not yet run on the board. Before 03 it built 4f7015e0, 1,764,412 bytes, which the board has not run either. The board table (docs/layers.md, Layer 06) was measured on the Fruit Jam 2026-11-11 on the Image before that, dcf6c44f, in a test build (the same tree plus CONFIG_LKDTM, two test-only LKDTM crash types and an initramfs probe harness): this code without 03 and without the panic's pc and lr line, which was tested in QEMU (mps2-an505) only.",
+  "upto": "06-v7m-faults",
+  "config": "kernel/identities/rp2350-layer1.config",
+  "kbuild": {
+    "KBUILD_BUILD_TIMESTAMP": "p2nux profile build",
+    "KBUILD_BUILD_VERSION": "1",
+    "KBUILD_BUILD_USER": "p2nux",
+    "KBUILD_BUILD_HOST": "fruitjam"
+  },
+  "expect": {
+    "image_sha256": "eda022975b212bddf2c10943634e0c59e30dad2ce57b3c36457132d8e778755d"
+  }
+}

@@ -20,9 +20,20 @@ TOOLCHAIN_BIN = "toolchain/bin"
 TRIPLET = "arm-uclinuxfdpiceabi-"
 
 
+REPO = Path(__file__).resolve().parents[2]
+
+
 def build_dir():
-    """The build workspace: $P2NUX_BUILD, else ~/p2linux-build."""
-    return Path(os.path.expanduser(os.environ.get("P2NUX_BUILD") or DEFAULT))
+    """The build workspace: $P2NUX_BUILD, else ~/p2linux-build. Never the repository, inside it, or holding it: builds
+    live outside it (AGENTS.md rule 5), so a tool that writes there cannot write into the repository, and a clone
+    inside the workspace is refused, as toolchain/build.sh refuses it."""
+    p = Path(os.path.expanduser(os.environ.get("P2NUX_BUILD") or DEFAULT))
+    if p.resolve().is_relative_to(REPO):
+        raise SystemExit(f"refusing the build workspace {p}: it is inside the repository; set P2NUX_BUILD outside it")
+    if REPO.resolve().is_relative_to(p.resolve()):
+        raise SystemExit(f"refusing the build workspace {p}: the repository is inside it; clone the repository "
+                         f"outside $P2NUX_BUILD, or set P2NUX_BUILD elsewhere")
+    return p
 
 
 def build_path(*parts):

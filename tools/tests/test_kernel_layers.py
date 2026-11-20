@@ -109,10 +109,30 @@ class Layers(unittest.TestCase):
             with self.assertRaises(SystemExit) as stop:
                 L.fold(self.pristine, {"a.c": wanted.encode()}, self.series, self.patches, "01-x", work)
         self.assertIn("does not apply at 01-x", str(stop.exception))
+        self.assertIn("fold it into 02-y", str(stop.exception))     # the layer it belongs in, named
         with tempfile.TemporaryDirectory() as work:
             new = L.fold(self.pristine, {"a.c": wanted.encode()}, self.series, self.patches, "02-y", work)
         self.assertEqual(new[0], self.patches[0])
         self.assertEqual(applied(self.pristine, new), wanted)
+
+    def test_the_refusal_names_the_first_later_layer_that_takes_the_change(self):
+        series = {"layers": [*self.series["layers"], {"name": "03-z", "owned": []}]}
+        patches = [*self.patches, diff(self.final, self.final.replace("six\n", "SIX\n"))]
+        wanted = self.final.replace("six\n", "SIX\n").replace("ELEVEN\n", "ELEVEN!\n")
+        with tempfile.TemporaryDirectory() as work:
+            with self.assertRaises(SystemExit) as stop:
+                L.fold(self.pristine, {"a.c": wanted.encode()}, series, patches, "01-x", work)
+        self.assertIn("fold it into 02-y", str(stop.exception))
+
+    def test_a_new_file_neither_upstream_nor_owned_is_found_and_ignored_outputs_are_not(self):
+        tree = Path(self.tmp.name) / "tree"
+        L.copy_subset(self.pristine, ["a.c"], tree)
+        for rel in ("new.c", "drivers/o1", "built.o", ".p2nux-tree", "a.c.orig"):
+            (tree / rel).parent.mkdir(parents=True, exist_ok=True)
+            (tree / rel).write_text("x\n")
+        (self.pristine / ".gitignore").write_text("*.o\n")
+        (tree / ".gitignore").write_text("*.o\n")
+        self.assertEqual(L.added_upstream(self.pristine, tree, {"drivers/o1"}, ["*.orig"]), ["new.c"])
 
     def test_folding_no_change_is_refused(self):
         with tempfile.TemporaryDirectory() as work:
@@ -150,6 +170,18 @@ class Layers(unittest.TestCase):
         self.assertEqual(applied(new, out), resolved)
         self.assertEqual(applied(new, out[:1]), self.mid.replace("eleven\n", "eleven upstream\n"))
 
+    def test_a_fold_s_refreshed_manifest_holds_the_archive_s_files_only(self):
+        tree = Path(self.tmp.name) / "tree"
+        (tree / "drivers").mkdir(parents=True)
+        (tree / "a.c").write_text(self.final)
+        (tree / "o1").write_text("owned\n")
+        (tree / "vmlinux").write_text("a build output\n")
+        (tree / "drivers" / "a.o").write_text("another\n")
+        L.refresh_records(tree, {"files": [{"destination": "o1"}]}, {"a.c", "o1"})
+        manifest = json.loads((tree / ".p2nux-manifest").read_text())
+        self.assertEqual(manifest, {"a.c": L.KT.file_sha(tree / "a.c")})
+        self.assertEqual(json.loads((tree / ".p2nux-tree").read_text())["files"], 1)
+
     def test_the_repo_series_names_each_layer_once_and_has_its_patch(self):
         series = L.load_series()
         for layer in series["layers"]:
@@ -174,6 +206,15 @@ class Pristine(unittest.TestCase):
             self.assertEqual(list((Path(tmp) / "x").iterdir()), [])
 
 
+class PristineDir(unittest.TestCase):
+    def test_a_pristine_that_is_not_a_directory_is_refused_as_such(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for arg in (Path(tmp) / "nonexistent", Path(__file__)):
+                with self.assertRaises(SystemExit) as stop:
+                    L.pristine_dir(str(arg), tmp)
+                self.assertIn("no such directory", str(stop.exception))
+
+
 class Toolchain(unittest.TestCase):
     """toolchain/build.sh --paths: the guard that runs before anything is fetched or removed."""
 
@@ -193,6 +234,21 @@ class Toolchain(unittest.TestCase):
                                       (tmp, ("/",)), (tmp, (tmp,)), (tmp, (Path(tmp) / "toolchain-build",)),
                                       (tmp, (Path(tmp) / "sources/x",)), ("/", ())):
                 self.assertEqual(self.paths(workspace, *prefix), 1, (workspace, prefix))
+
+    def test_a_workspace_that_holds_the_repository_is_refused_by_the_tools_too(self):
+        import os
+        from bench import paths
+        saved = os.environ.get("P2NUX_BUILD")
+        try:
+            for ws in (L.REPO.parent, L.REPO):
+                os.environ["P2NUX_BUILD"] = str(ws)
+                with self.assertRaises(SystemExit):
+                    paths.build_dir()
+        finally:
+            if saved is None:
+                os.environ.pop("P2NUX_BUILD", None)
+            else:
+                os.environ["P2NUX_BUILD"] = saved
 
 
 if __name__ == "__main__":

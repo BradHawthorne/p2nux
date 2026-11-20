@@ -1,5 +1,5 @@
 diff --git a/mm/nommu.c b/mm/nommu.c
-index f6550b54e8d9c5a7191a9d28b4d79b6386bbdd49..920f4e6e92c46565701baec1062f809f7c6824e8 100644
+index 0373bd5c68ac7d55e96e73f0b12dde251fad8cb5..c654f3e78be9c70e0d42e0c6839daf0f926e29c8 100644
 --- a/mm/nommu.c
 +++ b/mm/nommu.c
 @@ -591,6 +591,16 @@ static void cleanup_vma_from_mm(struct vm_area_struct *vma)

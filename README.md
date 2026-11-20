@@ -17,8 +17,15 @@ This repository is being assembled one piece at a time, each piece entering only
   1.0.57 for `arm-uclinuxfdpiceabi`, built from their release archives by `toolchain/build.sh`.
 - **The kernel's build** ([docs/kernel.md](docs/kernel.md)): Linux 7.3.4 from its pinned archive, an ordered series
   of patches, and identities built byte for byte from any fresh tree.
-- **Layer 1** ([docs/layers.md](docs/layers.md)): two mainline no-MMU fixes, the RP2350 SoC core, and its USB device
-  controller as the console. Its Image is byte for byte the one that booted the Fruit Jam to a shell on 2026-11-02.
+- **Layer 1** ([docs/layers.md](docs/layers.md)): two mainline no-MMU fixes, a mainline fix to the XIP kernel's
+  `_etext`, the RP2350 SoC core, and its USB device controller as the console. Its Image on Linux 7.3.4 before the
+  `_etext` fix booted the Fruit Jam to a shell on 2026-11-11, but its first `ls /dev` or `ls /proc` hit a
+  hardened-usercopy BUG and the watchdog reset the board; the Image with the fix has not yet run on the board. The USB
+  device controller has known defects, listed there.
+- **Layer 06** ([docs/layers.md](docs/layers.md)): ARMv7-M and ARMv8-M Mainline faults, so a user program's fault is
+  its own signal and a kernel stack overflow a panic, where mainline stops the machine. Measured on the board two
+  Images before today's: since then the panic names the overflowing code's pc and lr (tested in QEMU only) and the
+  `_etext` fix arrived (not yet on the board).
 
 Next: the boot stub, a shell userland and the flashing tools, so that layer 1 boots on the board from this
 repository alone.

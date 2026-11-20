@@ -1,5 +1,5 @@
 diff --git a/arch/arm/Kconfig b/arch/arm/Kconfig
-index ffbc7f3861315164ad99eaf6dab6a63f22baa8e4..e70c8d7297b771cf564948b16b04132c84c7a01d 100644
+index ffbc7f3861315164ad99eaf6dab6a63f22baa8e4..9de45a320dec577724d318bd96a272c022b8cf30 100644
 --- a/arch/arm/Kconfig
 +++ b/arch/arm/Kconfig
 @@ -92,7 +92,7 @@ config ARM
@@ -58,9 +58,9 @@ index ffbc7f3861315164ad99eaf6dab6a63f22baa8e4..e70c8d7297b771cf564948b16b04132c
 +	help
 +	  p2nux board: Adafruit Fruit Jam, an RP2350B (Cortex-M33, no MMU)
 +	  with 8 MiB of QMI PSRAM. Its code is arch/arm/mach-fruitjam.
-+	  Consoles (the device tree's bootargs): the display's tty (ttyFJ0)
-+	  and UART0's PL011 (ttyAMA0); dev and lab images also run a shell on
-+	  the USB CDC gadget (ttyGS0). Timekeeping, clock events and
++	  The kernel's console (the device tree's bootargs) is UART0's PL011
++	  (ttyAMA0); with the USB device controller and g_serial, the shell
++	  runs on the USB CDC gadget (ttyGS0). Timekeeping, clock events and
 +	  sched_clock are the RP2350's TIMER0, its 64-bit count of the 1 MHz
 +	  reference.
 +
@@ -178,7 +178,7 @@ index 9beb64d3058666a3c6b4077c5c1e0c8272f42af8..d4c4dfd32394bea9f5c1f149fb536528
  #ifdef CONFIG_SMP
  #error "SMP is not supported on this platform"
 diff --git a/arch/arm/kernel/entry-v7m.S b/arch/arm/kernel/entry-v7m.S
-index 52bacf07ba16da2534ae40e83d1fa4ace6b0ec6f..eda26dbdb277462b690768b7536144d934bb8f0a 100644
+index 52bacf07ba16da2534ae40e83d1fa4ace6b0ec6f..65769ac52d7b8091c83d55955ee616d7c274f400 100644
 --- a/arch/arm/kernel/entry-v7m.S
 +++ b/arch/arm/kernel/entry-v7m.S
 @@ -40,6 +40,18 @@ __irq_entry:
@@ -186,7 +186,7 @@ index 52bacf07ba16da2534ae40e83d1fa4ace6b0ec6f..eda26dbdb277462b690768b7536144d9
  	@
  	mov	r0, sp
 +#ifdef CONFIG_ARMV8M_STACK_LIMIT
-+	@ R2b: the floor moves with the stack. MSPLIM is cleared before sp leaves the stack
++	@ The floor moves with the stack. MSPLIM is cleared before sp leaves the stack
 +	@ the interrupt arrived on and set to the IRQ stack's floor (irq_stack_limit: the stack may
 +	@ be smaller than THREAD_SIZE), where sp is now whether it switched or was already there;
 +	@ the floor it had is kept and given back at the exit. Interrupts are masked from
@@ -234,9 +234,9 @@ index 52bacf07ba16da2534ae40e83d1fa4ace6b0ec6f..eda26dbdb277462b690768b7536144d9
  	ldmia	r4, {r4 - r12, lr}	@ Load all regs saved previously
  	set_current r1, r2
 +#ifdef CONFIG_ARMV8M_STACK_LIMIT
-+	@ R2b: the kernel stack's own base is its limit (MSPLIM, ARMv8-M). Cleared before the
-+	@ stack moves and set after it: a push below the base is then a UsageFault (STKOF) that the
-+	@ recorder keeps, before a byte below the base is written. Stacks are THREAD_SIZE (8 KiB)
++	@ The kernel stack's own base is its limit (MSPLIM, ARMv8-M). Cleared before the
++	@ stack moves and set after it: a push below the base is then a UsageFault (STKOF), taken
++	@ before a byte below the base is written. Stacks are THREAD_SIZE (8 KiB)
 +	@ aligned, so the base is the new sp with its low 13 bits cleared. gas at -march=armv7-m has
 +	@ no name for MSPLIM: .inst.w is MSR, mask 0b10, SYSm 0x0a, Rn r3 (free here).
 +	mov	r3, #0
@@ -277,7 +277,7 @@ index e1993e28a9ecfd80b55b2677253ac582467e6c14..4db3322629c37cb1e76c6742171dd9b7
  }
  
 diff --git a/arch/arm/lib/call_with_stack.S b/arch/arm/lib/call_with_stack.S
-index 5030d4e8d1267ee006880a61cdaeae7dc154f695..d73e728547f4aceae79103725916ee58b765487e 100644
+index 5030d4e8d1267ee006880a61cdaeae7dc154f695..b2791a8b5f5a494742918f4867bf99e47fb1f4b7 100644
 --- a/arch/arm/lib/call_with_stack.S
 +++ b/arch/arm/lib/call_with_stack.S
 @@ -32,8 +32,26 @@ UNWIND( .save	{fpreg, lr}	)
@@ -286,7 +286,7 @@ index 5030d4e8d1267ee006880a61cdaeae7dc154f695..d73e728547f4aceae79103725916ee58
  	mov	fpreg, sp
 +#endif
 +#ifdef CONFIG_ARMV8M_STACK_LIMIT
-+	@ R2b: the floor moves with the stack (MSPLIM, entry-v7m.S has the story): cleared
++	@ The floor moves with the stack (MSPLIM, entry-v7m.S has the story): cleared
 +	@ before sp leaves this stack, set to the base of the one it lands on. r3 and ip are free, fn
 +	@ takes r0 only; the one caller here, do_softirq_own_stack, runs with interrupts off.
 +	mov	r3, #0
@@ -363,7 +363,7 @@ index 040ea43cce32e4cbc6155a67f8cf61c9bb3445b5..7ae750720f7cffbf78a9874f9af9f1b1
  
  void __init adjust_lowmem_bounds(void)
 diff --git a/arch/arm/mm/proc-v7m.S b/arch/arm/mm/proc-v7m.S
-index d4675603593bb4611e1acb4188fe368187b9f14d..0f4b41048b76437c128a81b7efa65b4c359c70a1 100644
+index d4675603593bb4611e1acb4188fe368187b9f14d..7d321ec5adfdaccf91af5b9d20a7dfcb84f3515e 100644
 --- a/arch/arm/mm/proc-v7m.S
 +++ b/arch/arm/mm/proc-v7m.S
 @@ -4,6 +4,7 @@

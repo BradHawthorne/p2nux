@@ -1,6 +1,6 @@
 {
-  "_doc": "Layer 1 on the Fruit Jam: the RP2350 SoC core and its USB-CDC console (layers 01-04), an xipImage read in place from flash, with a romfs root from the userland slot. The config is the reference bench's, through olddefconfig on these layers, networking off, SysRq on; it booted to a shell on 2026-11-02 on Linux 7.3.1 (docs/layers.md); on 7.3.4 (re-pinned 2026-11-11) it builds byte for byte from a fresh tree, 1,764,396 bytes, and is not yet booted.",
-  "upto": "04-rp2350-udc",
+  "_doc": "Layer 1 on the Fruit Jam: the mainline fixes (layers 01-03), the RP2350 SoC core and its USB-CDC console (04-05), an xipImage read in place from flash, with a romfs root from the userland slot. The config is the reference bench's, through olddefconfig on these layers, networking off, SysRq on; it booted to a shell on 2026-11-02 on Linux 7.3.1 (docs/layers.md). On 7.3.4 (re-pinned 2026-11-11) the layers before 03-arm-xip-etext built 7663227b, 1,764,396 bytes, which booted to its shell on 2026-11-11 with a clean boot log; its first `ls /dev` or `ls /proc` then hit a hardened-usercopy BUG, which hung the kernel until the watchdog reset it, and layer 03 fixes that. With 03 (2026-11-12) it builds byte for byte from a fresh tree, 5efdb856, 1,764,396 bytes; this Image has not yet run on the board.",
+  "upto": "05-rp2350-udc",
   "config": "kernel/identities/rp2350-layer1.config",
   "kbuild": {
     "KBUILD_BUILD_TIMESTAMP": "p2nux profile build",
@@ -9,6 +9,6 @@
     "KBUILD_BUILD_HOST": "fruitjam"
   },
   "expect": {
-    "image_sha256": "7663227b18b70cdf63861ebadde53ed539b86a3089cc2a234ec52ad5b8dbe051"
+    "image_sha256": "5efdb85635739be1e429c5674e0a6c39d25e0f02b16851a114cdce7e1281fde2"
   }
 }

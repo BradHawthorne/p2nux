@@ -56,7 +56,10 @@ who changes this repository, people and AI agents alike. [CONTRIBUTING.md](CONTR
 3. **One licence.** Everything this repository authors is GPL-2.0-only, and the aim is that everything it ships is
    too. Each source file (code, scripts, build files) starts with an `SPDX-License-Identifier: GPL-2.0-only` line
    and its author's copyright; documentation and data files, the kernel configurations among them, are covered by
-   LICENSE. Other people's work, under any licence, is an input pinned by hash and is never copied into the tree.
+   LICENSE. One exception, so that device-tree files can go upstream and be reused by other projects: a DT binding
+   is `(GPL-2.0-only OR BSD-2-Clause)`, as Linux's `Documentation/devicetree/bindings/submitting-patches.rst`
+   requires, and a `.dts`/`.dtsi` is `(GPL-2.0-only OR MIT)`; every line of them is ours, as dual licensing needs.
+   Other people's work, under any licence, is an input pinned by hash and is never copied into the tree.
    Linux itself, the C library and the compiler's runtime are the platform the repository builds on. Any other
    project's program is a test input, never part of an image the repository builds.
    Where our code meets theirs, it is distilled: the facts and the arithmetic from primary sources, the code written

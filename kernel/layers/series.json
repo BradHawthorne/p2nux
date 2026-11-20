@@ -1,5 +1,5 @@
 {
-  "_doc": "The kernel delta as an ordered series (tools/kernel-layers.py). Each layer is kernel/layers/<name>.patch, applied in order to the pinned archive, plus the owned files it installs. Owned files that several layers write are listed under 'split': the patches carry them, and the series ends at the repository's copy. Layers 01-02 are mainline fixes the platform needs; 03-04 are layer 1, the RP2350 SoC core and its USB-CDC console (docs/layers.md).",
+  "_doc": "The kernel delta as an ordered series (tools/kernel-layers.py). Each layer is kernel/layers/<name>.patch, applied in order to the pinned archive, plus the owned files it installs. Owned files that several layers write are listed under 'split': the patches carry them, and the series ends at the repository's copy. Layers 01-03 are mainline fixes the platform needs; 04-05 are layer 1, the RP2350 SoC core and its USB-CDC console; 06 is generic v7-M and v8-M Mainline fault handling, user faults as signals and a kernel stack overflow as a panic (docs/layers.md).",
   "layers": [
     {
       "name": "01-nommu-mremap-vma-tree",
@@ -16,7 +16,14 @@
       "owned": []
     },
     {
-      "name": "03-rp2350-soc",
+      "name": "03-arm-xip-etext",
+      "group": "mainline fix",
+      "what": "an XIP kernel ends _etext with the text, as vmlinux.lds.S does: hardened usercopy took the read-only data for kernel text, and the first getdents() of a libfs directory (ls /dev, ls /proc) ended in BUG()",
+      "upstream": "a fix, to linux-arm-kernel (RMK), cc stable",
+      "owned": []
+    },
+    {
+      "name": "04-rp2350-soc",
       "group": "layer 1",
       "what": "the RP2350 SoC on v7-M: Kconfig, the machine, TIMER0, the NVIC's priority bits, the Armv8-M stack limit, atomics without the exclusive monitor",
       "upstream": "the platform series (RFC v1)",
@@ -31,13 +38,22 @@
       ]
     },
     {
-      "name": "04-rp2350-udc",
+      "name": "05-rp2350-udc",
       "group": "layer 1 console",
       "what": "the RP2350 USB device controller in the gadget framework: the console over USB-CDC (g_serial), for a bench with no UART link",
       "upstream": "the platform series (RFC v1), its console patch",
       "owned": [
         "drivers/usb/gadget/udc/udc-rp2350.c",
         "drivers/usb/gadget/udc/rp2350_udc_dbuf.h"
+      ]
+    },
+    {
+      "name": "06-v7m-faults",
+      "group": "mainline feature",
+      "what": "ARMv7-M and ARMv8-M Mainline faults: a fault from user space becomes a signal for the task instead of stopping the machine; a kernel stack overflow (ARMv8-M stack limit) panics with a message on a stack of its own instead of locking up",
+      "upstream": "generic v7-M, to linux-arm-kernel (the ARMv8-M thread)",
+      "owned": [
+        "arch/arm/kernel/fault-v7m.c"
       ]
     }
   ],

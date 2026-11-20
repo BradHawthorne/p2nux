@@ -1,0 +1,12 @@
+{
+  "_doc": "The RP2350 datasheet the stub's register header (rp2350.h) is cited to: every base, offset, field and value in it is a hypothesis from this build until a board measurement settles it. Raspberry Pi publishes the datasheet at one URL and replaces it with each build. The text the test reads is `pdftotext -layout` of the PDF, kept beside it; the test refuses a text, or a PDF, whose digest and size are not the ones pinned here. A new build therefore fails the pin; the pin then moves to it, and the header is checked against its text in the same change.",
+  "build": "80d627281ed5",
+  "build_date": "2026-10-01",
+  "archive": "~/p2linux-build/sources/rp2350-datasheet-80d627281ed5.pdf",
+  "text": "~/p2linux-build/sources/rp2350-datasheet-80d627281ed5.txt",
+  "url": "https://datasheets.raspberrypi.com/rp2350/rp2350-datasheet.pdf",
+  "sha256": "a638d6780da919162660691bfa02c6dcf7c2a0b6e9f18e2d7519c80b664a2e39",
+  "bytes": 11094994,
+  "text_sha256": "9dabb7381ae97cb143dd84390cd97bb2988b7fb04b4e9456b3794e4acabf6b21",
+  "text_bytes": 4385887
+}
