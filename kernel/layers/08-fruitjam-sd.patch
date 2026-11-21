@@ -1,0 +1,25 @@
+diff --git a/drivers/block/Kconfig b/drivers/block/Kconfig
+index 858320b6ebb7eff3055a0a11db8574fbb8f7fc0b..e03471112b9fa05208e3e5fd06b0cc701b181254 100644
+--- a/drivers/block/Kconfig
++++ b/drivers/block/Kconfig
+@@ -108,6 +108,8 @@ source "drivers/block/mtip32xx/Kconfig"
+ 
+ source "drivers/block/zram/Kconfig"
+ 
++source "drivers/block/fruitjam_sd/Kconfig"
++
+ config BLK_DEV_UBD
+ 	bool "Virtual block device"
+ 	depends on UML
+diff --git a/drivers/block/Makefile b/drivers/block/Makefile
+index 2d8096eb8cdf88b21db98fce06c9b38791eaf6c5..661f42093fd94a2311dcbad52043f489a4509ded 100644
+--- a/drivers/block/Makefile
++++ b/drivers/block/Makefile
+@@ -32,6 +32,7 @@ obj-$(CONFIG_BLK_DEV_RBD)     += rbd.o
+ obj-$(CONFIG_BLK_DEV_PCIESSD_MTIP32XX)	+= mtip32xx/
+ 
+ obj-$(CONFIG_ZRAM) += zram/
++obj-$(CONFIG_FRUITJAM_SD)	+= fruitjam_sd/
+ obj-$(CONFIG_BLK_DEV_RNBD)	+= rnbd/
+ 
+ obj-$(CONFIG_BLK_DEV_NULL_BLK)	+= null_blk/

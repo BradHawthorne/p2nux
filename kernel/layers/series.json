@@ -1,5 +1,5 @@
 {
-  "_doc": "The kernel delta as an ordered series (tools/kernel-layers.py). Each layer is kernel/layers/<name>.patch, applied in order to the pinned archive, plus the owned files it installs. Owned files that several layers write are listed under 'split': the patches carry them, and the series ends at the repository's copy. Layers 01-03 are mainline fixes the platform needs; 04-05 are layer 1, the RP2350 SoC core and its USB-CDC console; 06 is generic v7-M and v8-M Mainline fault handling, user faults as signals and a kernel stack overflow as a panic; 07 is a backport of someone else's fix, carried unchanged until the pinned stable release has it (docs/layers.md).",
+  "_doc": "The kernel delta as an ordered series (tools/kernel-layers.py). Each layer is kernel/layers/<name>.patch, applied in order to the pinned archive, plus the owned files it installs. Owned files that several layers write are listed under 'split': the patches carry them, and the series ends at the repository's copy. Layers 01-03 are mainline fixes the platform needs; 04-05 are layer 1, the RP2350 SoC core and its USB-CDC console; 06 is generic v7-M and v8-M Mainline fault handling, user faults as signals and a kernel stack overflow as a panic; 07 is a backport of someone else's fix, carried unchanged until the pinned stable release has it; 08 is the Fruit Jam's SD card slot as a block device (docs/layers.md).",
   "layers": [
     {
       "name": "01-nommu-mremap-vma-tree",
@@ -62,6 +62,25 @@
       "what": "procfs files can't be mapped on NOMMU: otherwise any user's MAP_PRIVATE mmap of /proc/maps deadlocks on nommu_region_sem, and every later mmap, munmap and exit hangs behind it (reproduced in QEMU 2026-11-20 and on the Fruit Jam 2026-11-21)",
       "upstream": "not ours, carried unchanged until the pinned stable release has it: Christian Brauner, \"proc: don't let NOMMU map procfs files\" (v2 36/51, 2026-11-04; Fixes 786d7e1612f0, Cc stable, Reported-by Chris Mason, Reviewed-by Jan Kara), https://lkml.iu.edu/hypermail/linux/kernel/2611.0/11855.html sha256 5e1e0020ce131ffd3000fa703d69ad567e2e2ca08a3463f94c0d8d96752ccaea",
       "owned": []
+    },
+    {
+      "name": "08-fruitjam-sd",
+      "group": "board device",
+      "what": "the Fruit Jam's microSD slot as a block device, /dev/fjsd with its partitions: the card's native four-bit bus on PIO1 and the DMA, no MMC core, trained for high speed at boot",
+      "upstream": "not as it is: an upstream driver for this slot is an MMC host on the PIO, with its pins, DMA and SRAM from the device tree (docs/layers.md, Layer 08)",
+      "owned": [
+        "drivers/block/fruitjam_sd/Kconfig",
+        "drivers/block/fruitjam_sd/Makefile",
+        "drivers/block/fruitjam_sd/fruitjam_sd.c",
+        "drivers/block/fruitjam_sd/fruitjam_sd.h",
+        "drivers/block/fruitjam_sd/fruitjam_sd_blk.c",
+        "drivers/block/fruitjam_sd/fruitjam_sd_blk.h",
+        "drivers/block/fruitjam_sd/fruitjam_sd_card.c",
+        "drivers/block/fruitjam_sd/fruitjam_sd_hw.h",
+        "drivers/block/fruitjam_sd/fruitjam_sd_rx_instr.h",
+        "drivers/block/fruitjam_sd/fruitjam_sd_tx_instr.h",
+        "drivers/block/fruitjam_sd/fruitjam_sd_cmd_instr.h"
+      ]
     }
   ],
   "split": []

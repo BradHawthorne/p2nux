@@ -69,6 +69,34 @@ Layer 06, item 5).
 None of this changed the code: the `rp2350-layer1` xipImage, rebuilt from a fresh tree on the 7.3.1 pin, was still
 `4cb0a3a9`, with no warnings.
 
+## Layer 08, 2026-11-21
+
+08-fruitjam-sd's engine began in the owner's own earlier work: an SD card driver of another of his projects,
+released by him under the MIT licence. From it were distilled the SD command
+framing, the CRC7 and CRC16 polynomials and their bit order, the initialization sequence, the decode of a block's
+packed nibbles, the receiver's PIO program (a wait for each block's start bit) and the transmitter's PIO algorithm.
+They were written again here: none of that driver's dispatch, block cache or diagnostics came with them, and no
+file of it is needed to build or test 08. Its MIT notice is not carried, since the copyright holder is the same and
+the extract is licensed GPL-2.0-only here. Open: the owner's review of that licence note before 08 is sent anywhere.
+
+The facts are the SD Association's Physical Layer Simplified Specification (commands, responses, CRCs, the CSD,
+CMD6) and the RP2350 datasheet (PIO, DMA, RESETS, the pads and IO banks, SIO); erratum RP2350-E5 is cited where the
+DMA abort follows it.
+
+The owned files and the test fixtures (`tools/tests/fruitjam_sd/`) were compared with the pico-sdk at `bddd20f928ce`
+(2.1.1, its `src` and `tools`) and the TinyUSB it carries, and with Linux 7.3.5's `drivers/mmc`, `drivers/block`,
+`lib/crc` and `drivers/staging`. Done:
+
+| Where | Found | Done |
+| --- | --- | --- |
+| `fruitjam_sd_card.c`, `fruitjam_sd_hw.h` | Runs of Linux's include lists (`linux/mutex.h`, `linux/slab.h`, `linux/workqueue.h`; `linux/delay.h`, `linux/ktime.h`). | One form. Kept. |
+| `fruitjam_sd_hw.h` | Identifier-blind runs against `drivers/mmc` (register define blocks, `#define NAME 0x..u` in a row). | Same project and licence; no text in common. Kept. |
+| every other file, and the PIO programs | No match. | |
+
+The development driver's comments named the pico-sdk's PIO helpers (`pio_add_program`, `pio_sm_clear_fifos`,
+`pio_sm_restart`, `pio_sm_exec`) as the behaviour they matched; the code had no text of them. Those comments are
+the datasheet's now (its PIO registers: INSTR_MEM, CTRL's SM_RESTART, FDEBUG, SHIFTCTRL's FJOIN_RX, SMx_INSTR).
+
 ## One licence in what ships
 
 One exception, by file type, for the device tree: a binding (`Documentation/devicetree/bindings/**.yaml`) carries

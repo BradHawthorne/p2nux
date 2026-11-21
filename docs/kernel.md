@@ -14,7 +14,7 @@ fresh tree on any host with the pinned toolchain.
 
 The series holds layer 1 ([layers.md](layers.md)): two mainline no-MMU fixes (01-02), a mainline fix to the XIP
 kernel's `_etext` (03), the RP2350 SoC core (04) and its USB device controller, the console (05); then the v7-M
-faults (06). Each identity names the layers it is built on
+faults (06), a backported no-MMU procfs fix (07) and the Fruit Jam's SD card slot (08). Each identity names the layers it is built on
 (`upto`; absent, the whole series), and `build` refuses a tree of other layers:
 
 | Identity | Layers | What |
@@ -22,6 +22,7 @@ faults (06). Each identity names the layers it is built on
 | `mainline-mps2` | 0: none | mainline as released, with its own `mps2_defconfig` for Arm's Cortex-M boards |
 | `rp2350-layer1` | 01-05 | the Fruit Jam's xipImage, read in place from flash |
 | `rp2350-faults` | 01-07 | the same, with user faults as signals and a kernel stack overflow as a panic, and a backported no-MMU procfs fix |
+| `rp2350-sd` | 01-08 | the same, with the SD card slot as `/dev/fjsd` and its partitions |
 
 ## The pin and the submission base
 

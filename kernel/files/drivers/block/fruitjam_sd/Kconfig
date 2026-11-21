@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Brad Hawthorne
+
+config FRUITJAM_SD
+	bool "Adafruit Fruit Jam SD card slot"
+	depends on ARCH_FRUITJAM && SOC_RP2350 && OF
+	help
+	  The Fruit Jam's microSD slot as a block device: /dev/fjsd is the
+	  whole card and /dev/fjsd1 onwards its partitions. The card's
+	  native four-bit bus is driven through PIO1 (state machines 1 and
+	  2) and DMA channels 0 and 12, with the DMA's interrupt 1 for a
+	  multi-block read, and the bus is trained for high speed at every
+	  boot. The driver does not use the MMC core.
+
+	  It runs only with clk_sys at 324 MHz, as the device tree's
+	  /sysclk says, and uses the SRAM from 0x2007ad00 to 0x2007b130 as
+	  its DMA bounce. At boot it writes a test pattern to the sector
+	  just below the first partition, which no filesystem owns.

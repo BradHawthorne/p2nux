@@ -1,0 +1,17 @@
+; SPDX-License-Identifier: GPL-2.0-only
+; Copyright (C) 2026 Brad Hawthorne
+; The Fruit Jam SD card's write transmitter, overlaid on the receiver's state machine for a write
+; (fruitjam_sd_tx_instr.h holds its words). The count, nibbles less one, arrives as the first FIFO word,
+; through `out x, 32` and autopull, not an executed PULL. A nibble goes out on DAT0-3 as the clock falls and
+; holds through the high phase; then the pins are released and the program parks. 7 instructions.
+.program fruitjam_sd_tx
+.side_set 1
+    set pindirs, 0b1111 side 0
+    out x, 32           side 0
+loop:
+    out pins, 4         side 0
+    nop                 side 0
+    jmp x--, loop       side 1 [1]
+    set pindirs, 0b0000 side 0 [1]
+PUBLIC park:
+    jmp park            side 0

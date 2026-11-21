@@ -19,9 +19,9 @@ case "$out/" in
     "$repo"/*) echo "refusing $out: builds live outside the repository" >&2; exit 2 ;;
 esac
 rm -rf "$out/init" "$out/shell-apps" "$out/userland.slot" "$out/userland.romfs" "$out/userland.json"
-# The kernel this userland boots has no card driver yet, so init looks for the card once instead of waiting 5 s for a
-# node that never comes (p2sh.c, P2SH_CARD_TRIES).
-OUT="$out/init" P2SH_CARD_TRIES=${P2SH_CARD_TRIES:-1} sh "$here/fruitjam/build.sh"
+# init waits up to 5 s for the card's partition (p2sh.c, P2SH_CARD_TRIES): the card driver (layer 08) registers it
+# from delayed work, about 0.9 s into the boot, after init has started. P2SH_CARD_TRIES=N overrides the 50 tries.
+OUT="$out/init" sh "$here/fruitjam/build.sh"
 OUT="$out/shell-apps" sh "$here/shell-apps/build.sh"
 python3 "$repo/tools/userland.py" pack "$out" "$out/userland.slot" --romfs "$out/userland.romfs" \
     --manifest "$out/userland.json"

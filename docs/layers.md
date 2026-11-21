@@ -243,3 +243,81 @@ succeeded, and the shell ran on.
 2. **Shared kernel files.** `fs/proc/inode.c` only.
 3. **Upstream as** Brauner's own series; nothing of ours is sent.
 4. **Licence and provenance.** GPL-2.0-only, as the file it changes; credited in [NOTICES](../NOTICES).
+
+## Layer 08: the Fruit Jam's SD card slot
+
+The Fruit Jam wires its microSD slot to GPIO34-39 (CLK, CMD, DAT0-3) and gives it no SD host controller. 08 drives
+the card's native four-bit bus itself and offers the card as a block device, `/dev/fjsd`, with its MBR partitions
+`/dev/fjsd1` onwards. Its files are `drivers/block/fruitjam_sd/`, with its own Kconfig (`FRUITJAM_SD`) and Makefile:
+
+- **The engine** (`fruitjam_sd.c`, `fruitjam_sd.h`): identification (CMD0, 8, ACMD41, 2, 3, 9, 7, ACMD6 for the
+  four-bit bus, CMD16), the CSD's capacity, CMD17 and CMD18 reads, CMD24 and CMD25 writes, every command and data CRC
+  checked, and the card stopped and asked its state when a read fails. A ready card's commands go through a PIO
+  command machine; a capture it gets wrong turns it off and the commands are bit-banged from then on.
+- **The board's primitives** (`fruitjam_sd_hw.h`): PIO1's state machine 1 is the receiver, overlaid with the
+  transmitter for a write, and state machine 2 the command machine; DMA channel 0 moves a block's capture and
+  channel 12 re-arms it for the next block of a CMD18 stream, which ends on DMA_IRQ_1. The PIO programs' words are
+  built in C (`fruitjam_sd_{rx,tx,cmd}_instr.h`), so the receiver can be rebuilt for another timing.
+- **High speed, trained at every boot.** CMD6 in mode 0 asks the card's access modes; a card that offers high speed
+  is switched, and the receiver, at divider 1, is swept rung by rung over eight sectors, keeping the middle of the
+  widest run of good sample points. The transmitter's speed is tried on the one sector below the first partition
+  and kept only when the sector reads back exact.
+- **The block device** (`fruitjam_sd_blk.c`, `fruitjam_sd_card.c`): a bio-based gendisk; reads are gathered
+  into CMD18 streams of at most 32 sectors and writes go out as CMD25 runs of at most 16. The card is brought up
+  from a delayed work item 500 ms after boot, its last sector read as a check, and the disk added from that work,
+  outside the engine's lease.
+
+What the boot loader leaves, the driver no longer assumes. The board's earlier development driver relied on the
+lab bench's boot stub having released PIO1, the DMA and the GPIO banks from reset, set PIO1's GPIO window to
+GPIO16-47 and left PIO1's state machine 0 running. This repository's boot stub releases only TIMER0, the PLLs and
+PIO1. `fj_hw_acquire()` now releases DMA, IO_BANK0, PADS_BANK0 and PIO1 from reset through the RESETS clear alias
+(never into reset: another state machine of PIO1 may be running), waits up to 1 ms for RESET_DONE, sets the GPIO
+window to 16 unless a running state machine uses the other window, and refuses state machines 1 and 2 when enabled
+and DMA channels 0 and 12 when busy. Every pin, pad and function select it uses it sets itself. The bit time is
+derived from clk_sys, which must be 324 MHz: the engine reads the device tree's `/sysclk` `clock-frequency` and
+refuses another.
+
+Measured: not on the board. The identity `rp2350-sd` (01-08, `rp2350-layer1`'s config plus `FRUITJAM_SD`) builds
+`7db70773`, 1,807,152 bytes, byte for byte from two fresh trees on 2026-11-21 with no warnings; `__log_buf` is at
+`0x1101f198`. On the host (`tools/tests/test_fruitjam_sd.py`), the engine as the kernel builds it runs 121 cases
+against a card model under ASan and UBSan, and its PIO programs run cycle by cycle against a card.
+
+### The checklist
+
+1. **Layer.** A board driver, after the SoC and its console; nothing beneath it depends on it, and it builds only
+   with `FRUITJAM_SD`, which no other identity sets.
+2. **Shared kernel files.** `drivers/block/Kconfig` and `drivers/block/Makefile`, one line each; the rest is owned
+   files.
+3. **Existing upstream code first.** Open: the driver does not use the MMC core. Upstream, this slot is an MMC host
+   driver on the PIO (`drivers/mmc/host/`), with the card's identification, speed modes and the block device left
+   to the MMC core and `mmc_block`, and the PIO programs kept.
+4. **The standard subsystem.** The block layer (a bio-based disk, the partition scan) is met; the card behind it is not the MMC
+   subsystem's (item 3).
+5. **Description by device tree.** Open: the driver probes from `module_init`, not from a device-tree node; it takes
+   only DMA_IRQ_1 from the `fruitjam,sd-dma` node and clk_sys from `/sysclk`. The pins, PIO1, its state machines and
+   program slots, the DMA channels, the RESETS block and the SRAM bounce (0x2007ad00-0x2007b130, below the boot
+   stub's fault record at 0x2007ba00) are fixed in the source. Each moves to the device tree with the MMC host.
+6. **Instruments.** None: the development driver's `/proc` controls and per-phase timings are left out. The engine
+   keeps its counters in `struct fruitjam_sd_info`, read by the tests only.
+7. **Profiles and lab code.** None: the development driver's bench and its `CONFIG_FRUITJAM_DEV` paths are left
+   out, and `FRUITJAM_SD` does not depend on `FRUITJAM_DEV`. Open: the boot-time training writes a test pattern to
+   the sector below the first partition, which no filesystem owns but a partitioning tool could; an MMC host would
+   tune with CMD19 instead, which the card's default and high-speed modes do not offer.
+8. **Names.** Open: `fjsd` and `fruitjam,sd-dma` are the board's names; upstream the host is the SoC's PIO and the
+   card an `mmcblk`.
+9. **Licence and provenance.** Every file is GPL-2.0-only with the owner's copyright, and ip-check passes. The SD
+   framing, the CRCs and their bit order, the initialization sequence, the packed-nibble decode, the receiver's
+   program and the transmitter's algorithm were distilled from the owner's own earlier SD driver, MIT-licensed
+   ([provenance.md](provenance.md), "Layer 08"). Compared with the pico-sdk, TinyUSB and Linux's `drivers/mmc`,
+   `drivers/block` and `lib/crc`: no match beyond Linux's include lists. Open: the owner's review of that licence
+   note.
+10. **Upstream style.** `checkpatch.pl --strict` of v7.3.5 (2026-11-21): the 08 patch has no errors, warnings or
+    checks; the owned C files (`-f`) have no errors, no warnings and 365 checks, 324 of them lines over 100 columns
+    (none over 125), 17 multiple assignments, 13 "Prefer using the BIT macro", 7 missing blank lines after a
+    declaration and 4 `uint*_t` in the host build's typedefs. Open: clean before an RFC, with `W=1` and sparse.
+11. **Disclosure.** As layer 1 (Layer 1, item 11).
+12. **Open.**
+    - Not yet run on the board in this form (the board test sequence is the next step).
+    - Card detect (GPIO33) is not read: the card is looked for once, at boot, and a card changed after boot is
+      not seen.
+    - One fixed SRAM bounce; the engine and the device are single-instance.

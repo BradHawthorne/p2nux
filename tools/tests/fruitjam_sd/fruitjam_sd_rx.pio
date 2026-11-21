@@ -1,0 +1,31 @@
+; SPDX-License-Identifier: GPL-2.0-only
+; Copyright (C) 2026 Brad Hawthorne
+; The Fruit Jam SD card's receiver (fruitjam_sd_rx_instr.h holds its words; pio_model.py assembles this file
+; and compares). It waits for the data lines' idle, then for each block's start bit.
+; Four instruction slots per SD clock, two high and two low; idle, then start, sampled mid-high.
+; X holds a block's nibbles less one - 1040: 1024 data, 16 CRC, the end bit - set by the engine before
+; the SM runs. A block's start is consumed; its nibbles leave as 131 words, the last holding the end bit
+; alone in bits 31:28; then the program waits for the next block's start, so a CMD18 stream is captured
+; block by block. A full FIFO stalls the SM with the clock held, which is the card's flow control: the
+; card only moves on a clock edge. 12 instructions.
+.program fruitjam_sd_rx
+.side_set 1
+wait_idle:
+    nop                 side 1
+    jmp pin, idle_seen  side 1
+    jmp wait_idle       side 0 [1]
+idle_seen:
+.wrap_target
+    mov y, x            side 0 [1]
+wait_start:
+    nop                 side 1
+    jmp pin, still_idle side 1
+    jmp sample          side 0 [1]
+still_idle:
+    jmp wait_start      side 0 [1]
+sample:
+    nop                 side 1
+    in pins, 4          side 1
+    jmp y--, sample     side 0 [1]
+    push                side 0
+.wrap

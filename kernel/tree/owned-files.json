@@ -56,6 +56,61 @@
       "source": "kernel/files/arch/arm/kernel/fault-v7m.c",
       "destination": "arch/arm/kernel/fault-v7m.c",
       "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/block/fruitjam_sd/Kconfig",
+      "destination": "drivers/block/fruitjam_sd/Kconfig",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/block/fruitjam_sd/Makefile",
+      "destination": "drivers/block/fruitjam_sd/Makefile",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/block/fruitjam_sd/fruitjam_sd.c",
+      "destination": "drivers/block/fruitjam_sd/fruitjam_sd.c",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/block/fruitjam_sd/fruitjam_sd.h",
+      "destination": "drivers/block/fruitjam_sd/fruitjam_sd.h",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/block/fruitjam_sd/fruitjam_sd_blk.c",
+      "destination": "drivers/block/fruitjam_sd/fruitjam_sd_blk.c",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/block/fruitjam_sd/fruitjam_sd_blk.h",
+      "destination": "drivers/block/fruitjam_sd/fruitjam_sd_blk.h",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/block/fruitjam_sd/fruitjam_sd_card.c",
+      "destination": "drivers/block/fruitjam_sd/fruitjam_sd_card.c",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/block/fruitjam_sd/fruitjam_sd_hw.h",
+      "destination": "drivers/block/fruitjam_sd/fruitjam_sd_hw.h",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/block/fruitjam_sd/fruitjam_sd_rx_instr.h",
+      "destination": "drivers/block/fruitjam_sd/fruitjam_sd_rx_instr.h",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/block/fruitjam_sd/fruitjam_sd_tx_instr.h",
+      "destination": "drivers/block/fruitjam_sd/fruitjam_sd_tx_instr.h",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/block/fruitjam_sd/fruitjam_sd_cmd_instr.h",
+      "destination": "drivers/block/fruitjam_sd/fruitjam_sd_cmd_instr.h",
+      "mode": "0644"
     }
   ]
 }
