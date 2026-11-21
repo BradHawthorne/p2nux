@@ -1,0 +1,37 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Brad Hawthorne
+# The shell apps, freestanding over tinyio and the C library's FDPIC startup, into OUT/bin:
+#     OUT=DIR [CROSS_COMPILE=PREFIX] userspace/shell-apps/build.sh
+# Each is linked with a 4 KiB stack, stripped and checked (../fdpic/check.py).
+set -eu
+export LC_ALL=C
+here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+P2NUX_BUILD=${P2NUX_BUILD:-$HOME/p2linux-build}
+cross=${CROSS_COMPILE:-$P2NUX_BUILD/toolchain/bin/arm-uclinuxfdpiceabi-}
+out=${OUT:?set OUT to a build directory outside the repository}
+command -v "${cross}gcc" >/dev/null 2>&1 ||
+    { echo "no FDPIC cross compiler at ${cross}gcc (toolchain/build.sh)" >&2; exit 2; }
+. "$here/../fdpic/flags.sh"
+. "$here/../fdpic/startup.sh"
+APPS="head tail wc hexdump clear uname cksum sha256sum reboot grep"
+mkdir -p "$out/bin" "$out/obj"
+cflags="$fdpic_cflags -ffreestanding -fno-builtin -ffile-prefix-map=$here=."
+# shellcheck disable=SC2086 # the flag lists are word lists by design
+"${cross}gcc" $cflags -c "$here/tinyio.c" -o "$out/obj/tinyio.o"
+# shellcheck disable=SC2086
+"${cross}gcc" $cflags -c "$here/tinyio_sys.c" -o "$out/obj/tinyio_sys.o"
+programs=
+for app in $APPS; do
+    # shellcheck disable=SC2086
+    "${cross}gcc" $cflags -c "$here/$app.c" -o "$out/obj/$app.o"
+    # shellcheck disable=SC2086
+    "${cross}gcc" $cflags $fdpic_ldflags -Wl,-z,stack-size=4096 \
+        -nostartfiles "$fdpic_crt1" "$fdpic_crtreloc" "$fdpic_crti" \
+        "$out/obj/$app.o" "$out/obj/tinyio.o" "$out/obj/tinyio_sys.o" "$fdpic_crtn" -o "$out/bin/$app"
+    "${cross}strip" $fdpic_strip "$out/bin/$app"
+    programs="$programs $out/bin/$app"
+done
+# shellcheck disable=SC2086
+python3 "$here/../fdpic/check.py" --stack 4096 $programs > "$out/shell-apps.check.json" ||
+    { cat "$out/shell-apps.check.json" >&2; exit 1; }

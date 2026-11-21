@@ -1,0 +1,44 @@
+# The userland
+
+What the kernel boots to: `/init`, which is PID 1, the shell and its applets, and the shell apps. They are packed
+into a romfs in the userland's flash slot (0x10900000), which the kernel reads in place as its root
+(`root=mtd:userland rootfstype=romfs init=/init` in the device tree's bootargs).
+
+| Path | What |
+| --- | --- |
+| [build.sh](build.sh) | builds everything below with the FDPIC toolchain, checks it, and packs the slot |
+| [fdpic/](fdpic/README.md) | the recipe every program is built with, and the gate it passes |
+| [fruitjam/](fruitjam/p2sh.c) | `/init`: `p2sh.c` and `parser.c`; `stack_bound.py` holds its stack to 6 KiB of its 8 |
+| [shell-apps/](shell-apps/tinyio.h) | head, tail, wc, grep, cksum, sha256sum, hexdump, clear, uname and reboot, over `tinyio` |
+| [../tools/userland.py](../tools/userland.py) | the slot: the tree's layout, the gate again, the romfs and a manifest |
+
+## Building the slot
+
+With the toolchain built (`toolchain/build.sh`, into `$P2NUX_BUILD/toolchain`):
+
+    userspace/build.sh                         # into $P2NUX_BUILD/userland
+    python3 tools/userland.py list ~/p2linux-build/userland/userland.slot
+    python3 tools/uf2.py write userland.uf2 0x10900000:$HOME/p2linux-build/userland/userland.slot
+
+`userland.slot` is the slot's bytes (a length word, then the romfs), `userland.romfs` the romfs alone and
+`userland.json` every path's mode, size and hash with each program's gate result. The same sources give the same
+bytes from any directory.
+
+## What runs
+
+At boot `/init` mounts devtmpfs on `/dev`, proc on `/proc` and a ramfs on `/tmp` (sticky, everyone's: the one place
+programs write, since the root is read-only), quiets the console to errors, makes `/dev/initctl` and starts a root
+shell on the USB serial console, `/dev/ttyGS0`. The shell waits for a key (Enter), so a terminal that opens the port
+late still sees `/etc/issue` and the `p2sh ready` line, and init starts another when it ends. `reboot`, `halt` and
+`shutdown` ask init, which stops every session, syncs, remounts each block device read-only and restarts or halts;
+`reboot bootsel` restarts into the boot ROM's USB mode for flashing.
+
+Every command in `/bin` but the shell apps is a link to `/init`, which runs the command its name says. The SD card
+(`/dev/fjsd1`, ext2, mounted at `/mnt` after `fsck.ext2`) has no driver in this kernel yet: init looks for it once
+and goes on without it.
+
+## Tests
+
+`python3 tools/test-all.py` runs the host suites: the shell and its applets built for the host (`fruitjam/tests`),
+the shell apps over the host's system calls (`shell-apps/tests`), the gate on programs the cross toolchain builds
+(`fdpic/tests`), and the packer (`tools/tests/test_userland.py`), which also builds the slot twice and compares.

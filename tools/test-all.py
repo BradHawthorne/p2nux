@@ -14,7 +14,7 @@ A suite that passes reports its tests and how many of them skipped, with each sk
 (a datasheet not downloaded, no freestanding cross compiler) proves nothing, and a pass must not hide it.
 
 Exit status 1 when any suite fails, 2 when a name given selects no suite. A Python test is test_<unit>.py, importable and found by unittest discovery
-(tools/tests/test_<unit>.py for a tool).
+(tools/tests/test_<unit>.py for a tool, <directory>/tests/test_<unit>.py for a userspace directory).
 """
 import argparse
 import os
@@ -39,6 +39,9 @@ def py(*args):
 # name, command (run from the repository's root), what the host needs
 SUITES = [
     ("tools", py("-m", "unittest", "discover", "-s", "tools/tests"), ()),
+    ("userspace/fdpic", py("-m", "unittest", "discover", "-s", "userspace/fdpic/tests"), ("posix", "cross")),
+    ("userspace/fruitjam", py("-m", "unittest", "discover", "-s", "userspace/fruitjam/tests"), ("posix", "gcc")),
+    ("userspace/shell-apps", py("-m", "unittest", "discover", "-s", "userspace/shell-apps/tests"), ("posix", "gcc")),
 ]
 
 
