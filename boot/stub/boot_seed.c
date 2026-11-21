@@ -123,7 +123,7 @@ bool p2nux_boot_seed(uint8_t seed[P2NUX_BOOT_SEED_BYTES], struct p2nux_boot_seed
     trng_hw->rnd_source_enable = 0;
     trng_hw->rng_imr = 0xf;           /* polled, no interrupt */
     trng_hw->trng_debug_control = 0;  /* every test on */
-    trng_hw->sample_cnt1 = P2NUX_TRNG_SAMPLE_CNT;  /* not the reset 0xffff: 2.5 ms a collection (K7 lap 2) */
+    trng_hw->sample_cnt1 = P2NUX_TRNG_SAMPLE_CNT;  /* not the reset 0xffff: 2.5 ms a collection */
     trng_hw->rng_icr = 0xffffffffu;
     trng_hw->rst_bits_counter = 1;
     trng_hw->rnd_source_enable = 1;

@@ -5,10 +5,10 @@
 
 /* The Fruit Jam / RP2350B load map (the PSRAM window) */
 #define P2NUX_PHYS_OFFSET      0x11000000u
-/* The size the stub measured by address aliasing, left where Linux can report it (W0b-0).
+/* The size the stub measured by address aliasing, left where Linux can report it.
  * 0x11000100 is the stub's existing FJOK beacon; this sits immediately after it, both below the
  * DTB at 0x11004000 and therefore outside anything Linux places. */
-/* the TRNG's sample count for the seed's collections: the kernel driver's RP2350_TRNG_SAMPLE_CNT (K7 lap 2) */
+/* the TRNG's sample count for the seed's collections, the same as the kernel's TRNG driver sets */
 #define P2NUX_TRNG_SAMPLE_CNT  1024u
 #define P2NUX_PSRAM_BYTES_ADDR 0x11000104
 

@@ -16,6 +16,19 @@ it), plus these checks on a layer-1 boot:
 | watchdog | `reboot` comes back through the stub; `echo c > /proc/sysrq-trigger` resets about 30 s later (the kernel pets the watchdog for 22 s after a panic, then its 8 s run out) |
 | dump | from step 3 on, the stub's dump at the jump (below) shows the value |
 
+Step 3, 2026-11-21: the stub's pico-sdk build booted the `rp2350-faults` Image (`994a2f88`, Linux 7.3.5) on the
+Fruit Jam, with the lab bench's userland in the userland slot. The shell check passed (`/dev` and `/proc` in full,
+the command line the DTS's, no warning, error or BUG in the log), and after SysRq-c the dev build's watchdog path
+reached BOOTSEL in 28 s. The timer, console and dump checks were not run. The build, pico-sdk 2.1.1
+(`bddd20f928ce`, TinyUSB `86ad6e56c170`) with the Arm GNU Toolchain 14.2.Rel1, gives the same bytes from two build
+directories:
+
+```bash
+PICO_SDK_PATH=$B/sdk/pico-sdk PICO_TOOLCHAIN_PATH=$B/sdk/arm-gcc cmake -S boot/stub -B $B/stub/dev -G Ninja \
+    -DP2NUX_FAULT_CAPTURE=ON -DP2NUX_WATCHDOG_BOOTSEL=ON    # dev b443191f (52,776 bytes); OFF: prod ba2c6bf5
+ninja -C $B/stub/dev                                        # $B/stub/dev/p2nux_m0_stub.bin
+```
+
 Step 2's bench is `tools/firstlight.py`: it runs first light from SRAM, times the touch back to BOOTSEL, checks
 that first light's USB serial is the boot ROM's (by sha256, never printed), and runs the per-SETUP gap trial
 (`touchloop N`, `gap MS`; 3/3 rounds and a 200 ms gap on 2026-11-11).

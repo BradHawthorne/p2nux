@@ -7,7 +7,7 @@
 #include <stdint.h>
 
 /* The flash window's reads in continuous-read mode, checked against the words at probe_addr (an XIP address);
- * false when they differed and the bootrom's format was restored (K7 lap 13). */
+ * false when they differed and the bootrom's format was restored. */
 bool flash_xip_continuous(uint32_t probe_addr);
 
 #endif

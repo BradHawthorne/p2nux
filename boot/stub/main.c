@@ -46,7 +46,7 @@ int main(void) {
      * Dev: the kernel arms the watchdog with WATCHDOG_NON_REBOOT_MAGIC in
      * scratch4 and pets it from a timer. Only a timeout keeps that magic (a
      * restart, a ROM reboot and a captured fault overwrite it), so a hung
-     * kernel lands in BOOTSEL and reflashes without a button (p2mac's pattern).
+     * kernel lands in BOOTSEL and reflashes without a button.
      */
     if (watchdog_enable_caused_reboot())
         reset_usb_boot(0, 0);
@@ -54,7 +54,7 @@ int main(void) {
     bool clocks_ok = uclinux_clocks_init_324();
     stdio_init_all();
     p2nux_stamp(P2NUX_PHASE_CLOCKS);
-    bool flash_cont = flash_xip_continuous(P2NUX_FLASH_IMAGE_ADDR);   /* K7 lap 13: no command a flash miss */
+    bool flash_cont = flash_xip_continuous(P2NUX_FLASH_IMAGE_ADDR);   /* continuous read: no command on each flash miss */
 
     p2log("\r\np2nux-proof ok\r\n");
     p2log("flash_xip=%s\r\n", flash_cont ? "continuous" : "kept (the probe differed)");
