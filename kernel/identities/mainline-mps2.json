@@ -1,5 +1,5 @@
 {
-  "_doc": "Layer 0: mainline Linux as released, configured by its own mps2_defconfig (Arm's MPS2 boards, Cortex-M, no MMU), with no layer applied. It builds the pinned archive with toolchain/build.sh's toolchain, byte for byte from a fresh tree; it runs on no board of ours.",
+  "_doc": "Layer 0: mainline Linux as released, configured by its own mps2_defconfig (Arm's MPS2 boards, Cortex-M, no MMU), with no layer applied. It builds the pinned archive with toolchain/build.sh's toolchain, byte for byte from a fresh tree; it runs on no board of ours. On 7.3.5 (2026-11-21): d94c3cf5, 3,344,288 bytes.",
   "upto": "0",
   "config": "kernel/identities/mainline-mps2.config",
   "kbuild": {
@@ -9,6 +9,6 @@
     "KBUILD_BUILD_HOST": "fruitjam"
   },
   "expect": {
-    "image_sha256": "2532b30ee2ffc726ff87e8b01cc02677ae65cb4eae92d192b7bca01067084556"
+    "image_sha256": "d94c3cf519c599d60b10ec7fbaab4e96937799510b014358612d77361d478af2"
   }
 }

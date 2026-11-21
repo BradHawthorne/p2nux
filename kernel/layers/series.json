@@ -1,5 +1,5 @@
 {
-  "_doc": "The kernel delta as an ordered series (tools/kernel-layers.py). Each layer is kernel/layers/<name>.patch, applied in order to the pinned archive, plus the owned files it installs. Owned files that several layers write are listed under 'split': the patches carry them, and the series ends at the repository's copy. Layers 01-03 are mainline fixes the platform needs; 04-05 are layer 1, the RP2350 SoC core and its USB-CDC console; 06 is generic v7-M and v8-M Mainline fault handling, user faults as signals and a kernel stack overflow as a panic (docs/layers.md).",
+  "_doc": "The kernel delta as an ordered series (tools/kernel-layers.py). Each layer is kernel/layers/<name>.patch, applied in order to the pinned archive, plus the owned files it installs. Owned files that several layers write are listed under 'split': the patches carry them, and the series ends at the repository's copy. Layers 01-03 are mainline fixes the platform needs; 04-05 are layer 1, the RP2350 SoC core and its USB-CDC console; 06 is generic v7-M and v8-M Mainline fault handling, user faults as signals and a kernel stack overflow as a panic; 07 is a backport of someone else's fix, carried unchanged until the pinned stable release has it (docs/layers.md).",
   "layers": [
     {
       "name": "01-nommu-mremap-vma-tree",
@@ -55,6 +55,13 @@
       "owned": [
         "arch/arm/kernel/fault-v7m.c"
       ]
+    },
+    {
+      "name": "07-backport-proc-nommu-no-mmap",
+      "group": "backport",
+      "what": "procfs files can't be mapped on NOMMU: otherwise any user's MAP_PRIVATE mmap of /proc/maps deadlocks on nommu_region_sem, and every later mmap, munmap and exit hangs behind it (reproduced in QEMU 2026-11-20 and on the Fruit Jam 2026-11-21)",
+      "upstream": "not ours, carried unchanged until the pinned stable release has it: Christian Brauner, \"proc: don't let NOMMU map procfs files\" (v2 36/51, 2026-11-04; Fixes 786d7e1612f0, Cc stable, Reported-by Chris Mason, Reviewed-by Jan Kara), https://lkml.iu.edu/hypermail/linux/kernel/2611.0/11855.html sha256 5e1e0020ce131ffd3000fa703d69ad567e2e2ca08a3463f94c0d8d96752ccaea",
+      "owned": []
     }
   ],
   "split": []

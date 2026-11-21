@@ -1,36 +1,50 @@
 diff --git a/mm/nommu.c b/mm/nommu.c
-index ed44510e37707dfcfb9b9ccbf1a0ab2d01179cad..0373bd5c68ac7d55e96e73f0b12dde251fad8cb5 100644
+index 6e0f9c7da2364beffad72bb3a68233206de06f50..2c8a5bc2a7878ace3277a58ae6f58d72cad0853b 100644
 --- a/mm/nommu.c
 +++ b/mm/nommu.c
-@@ -1573,6 +1573,7 @@ static unsigned long do_mremap(unsigned long addr,
- 			unsigned long old_len, unsigned long new_len,
+@@ -1574,6 +1574,7 @@ static unsigned long do_mremap(unsigned long addr,
  			unsigned long flags, unsigned long new_addr)
  {
-+	VMA_ITERATOR(vmi, current->mm, addr);
  	struct vm_area_struct *vma;
++	unsigned long new_end;
  
  	/* insanity checks first */
-@@ -1600,8 +1601,23 @@ static unsigned long do_mremap(unsigned long addr,
+ 	old_len = PAGE_ALIGN(old_len);
+@@ -1600,8 +1601,37 @@ static unsigned long do_mremap(unsigned long addr,
  	if (new_len > vma->vm_region->vm_end - vma->vm_region->vm_start)
  		return (unsigned long) -ENOMEM;
  
 -	/* all checks complete - do it */
 -	vma->vm_end = vma->vm_start + new_len;
 +	/*
-+	 * All checks complete - do it. The VMA tree must cover the new extent:
-+	 * a range given up but left in the tree still points at this VMA, and
-+	 * once the VMA is unmapped and freed, at freed memory.
++	 * All checks complete - do it.  The maple tree must cover exactly the
++	 * new extent: a range given up but left in the tree still maps to this
++	 * VMA, and once the VMA is unmapped and freed, to freed memory.
 +	 */
++	new_end = vma->vm_start + new_len;
 +	if (new_len < old_len) {
-+		if (vma_iter_clear_gfp(&vmi, vma->vm_start + new_len, vma->vm_end,
-+				       GFP_KERNEL))
++		VMA_ITERATOR(vmi, vma->vm_mm, new_end);
++
++		if (vma_iter_clear_gfp(&vmi, new_end, vma->vm_end, GFP_KERNEL))
 +			return (unsigned long) -ENOMEM;
-+		vma->vm_end = vma->vm_start + new_len;
++		vma->vm_end = new_end;
 +	} else if (new_len > old_len) {
-+		vma_iter_config(&vmi, vma->vm_start, vma->vm_start + new_len);
++		VMA_ITERATOR(vmi, vma->vm_mm, vma->vm_start);
++
++		/*
++		 * Shared and overlay mappings were refused above, so the
++		 * region is this VMA's alone and still holds its pages: the
++		 * grow, bounded by the region's size, stays inside it. The
++		 * range a shrink gave up may since have been mapped again,
++		 * though: a direct mapping of device memory can take any
++		 * address.
++		 */
++		if (find_vma_intersection(vma->vm_mm, vma->vm_end, new_end))
++			return (unsigned long) -ENOMEM;
++		vma_iter_config(&vmi, vma->vm_start, new_end);
 +		if (vma_iter_prealloc(&vmi, vma))
 +			return (unsigned long) -ENOMEM;
-+		vma->vm_end = vma->vm_start + new_len;
++		vma->vm_end = new_end;
 +		vma_iter_store_overwrite(&vmi, vma);
 +	}
  	return vma->vm_start;

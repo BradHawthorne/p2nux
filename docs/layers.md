@@ -18,7 +18,12 @@ Linux 7.3.1, the pin before, the same layers built `4cb0a3a9` (with its slot hea
 the Image that booted on 2026-11-02 from the project's earlier tree, with the same fault: its comments and Kconfig
 entries were rewritten for this repository, and an unused `select` removed ([provenance.md](provenance.md)), and
 its code was not changed. With layer 03 the identity builds `5efdb856` (1,764,396 bytes, byte for byte from a fresh
-tree, 2026-11-12); that Image has not yet run on the board.
+tree, 2026-11-12); that Image booted the board on 2026-11-12 and listed `/dev` and `/proc` in full, twice. On
+Linux 7.3.5 (re-pinned 2026-11-21) layer 01 is the fix as sent to linux-mm, with a guard for a grow into a range
+mapped again since a shrink, and 02 was rebased onto it; the identity builds `73726ccf` (1,764,412 bytes), not yet
+run on the board. The whole series' Image on 7.3.5, `rp2350-faults` `994a2f88`, booted the board on 2026-11-21 with
+the lab bench's boot stub and userland: `/dev` and `/proc` listed in full twice, and the boot log has no warning,
+error or BUG.
 
 | Layer | What | Upstream as |
 | --- | --- | --- |
@@ -220,3 +225,21 @@ overflow with interrupts off locked up. The board's first table passed only beca
      and gives no backtrace. Its line is not yet measured on the board.
    - A BKPT is reported at its own pc; a handler that returns runs it again, as on other ARM Linux.
    - The probe harness is a test program of the review's, not yet a program of this repository.
+
+## Layer 07: no mmap of procfs files on no-MMU (a backport)
+
+No-MMU `mmap()` of a regular file never calls the file's `mmap`: it reads the file into a private copy, with
+`nommu_region_sem` held for writing. Reading `/proc/maps` takes the same semaphore, so one `mmap(MAP_PRIVATE)` of
+it, by any user, deadlocks the memory map: every later mmap, munmap and exit hangs behind it. Christian Brauner's
+"proc: don't let NOMMU map procfs files" (v2 36/51, 2026-11-04; Fixes 786d7e1612f0, Cc stable) refuses the mapping.
+07 is his diff, unchanged; [series.json](../kernel/layers/series.json) names the message and its sha256.
+
+On the Fruit Jam, 2026-11-21, a test program's child mapped `/proc/maps` privately, then the parent tried an
+anonymous mmap. On the lab bench's kernel, which lacks the fix, the child blocked, the parent's mmap hung behind it,
+and the shell stopped answering. On `rp2350-faults` `994a2f88` the child's mmap failed with ENODEV, the parent's
+succeeded, and the shell ran on.
+
+1. **Layer.** A mainline fix, not ours. It is dropped when the pinned stable release carries it.
+2. **Shared kernel files.** `fs/proc/inode.c` only.
+3. **Upstream as** Brauner's own series; nothing of ours is sent.
+4. **Licence and provenance.** GPL-2.0-only, as the file it changes; credited in [NOTICES](../NOTICES).

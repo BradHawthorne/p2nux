@@ -1,0 +1,9 @@
+{
+  "_doc": "The source of layer 07, which is not ours: the archived message carrying Christian Brauner's patch, and its sha256 when fetched (2026-11-20). The layer is his diff, unchanged.",
+  "author": "Christian Brauner",
+  "subject": "proc: don't let NOMMU map procfs files",
+  "series": "v2 36/51, 2026-11-04",
+  "fixes": "786d7e1612f0",
+  "url": "https://lkml.iu.edu/hypermail/linux/kernel/2611.0/11855.html",
+  "sha256": "5e1e0020ce131ffd3000fa703d69ad567e2e2ca08a3463f94c0d8d96752ccaea"
+}

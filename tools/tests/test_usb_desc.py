@@ -3,9 +3,9 @@
 """boot/stub/usb_desc.c, compiled on the host against the host's Linux uapi headers. Every reply it gives is read back
 by rules written here:
   - USB 2.0's chapter 9 for the standard descriptors, and CDC for the ACM function;
-  - Linux 7.3.4's composite.c for the Microsoft OS 1.0 replies, at the offsets its request handler, fill_ext_compat()
+  - Linux 7.3.5's composite.c (unchanged from 7.3.4) for the Microsoft OS 1.0 replies, at the offsets its request handler, fill_ext_compat()
     and fill_ext_prop() write, the only version Linux serves.
-With a Linux source tree at hand ($P2NUX_LINUX_TREE, else linux-7.3.4-work in the build workspace), the ACM function
+With a Linux source tree at hand ($P2NUX_LINUX_TREE, else linux-7.3.5-work in the build workspace), the ACM function
 is held to f_acm.c's own declarations, and the parsing here to the composite.c lines it follows. This catches our
 slips. Hosts enumerating the device settle it, at the stub's step 2."""
 import os
@@ -114,7 +114,7 @@ def walk(config):
 
 def linux_tree():
     tree = os.environ.get("P2NUX_LINUX_TREE")
-    tree = Path(tree) if tree else paths.build_path("linux-7.3.4-work")
+    tree = Path(tree) if tree else paths.build_path("linux-7.3.5-work")
     if not (tree / "drivers/usb/gadget/composite.c").is_file():
         raise unittest.SkipTest(f"no Linux source tree at {tree}")
     return tree

@@ -7,7 +7,7 @@ fresh tree on any host with the pinned toolchain.
 
 | Input | What |
 | --- | --- |
-| [kernel/tree/linux-7.3.4.pin.json](../kernel/tree/linux-7.3.4.pin.json) | the archive (Linux 7.3.4, its kernel.org sha256) and the cross toolchain ([toolchain.md](toolchain.md)) |
+| [kernel/tree/linux-7.3.5.pin.json](../kernel/tree/linux-7.3.5.pin.json) | the archive (Linux 7.3.5, its kernel.org sha256) and the cross toolchain ([toolchain.md](toolchain.md)) |
 | [kernel/layers/series.json](../kernel/layers/series.json) | the layers in order, each `kernel/layers/<name>.patch` and the owned files it installs |
 | [kernel/tree/owned-files.json](../kernel/tree/owned-files.json) | the owned files: repository path, tree path, mode |
 | [kernel/identities/](../kernel/identities/) | one `<name>.json` and `<name>.config` per build: the configuration, the KBUILD pins, the expected hash |
@@ -21,7 +21,7 @@ faults (06). Each identity names the layers it is built on
 | --- | --- | --- |
 | `mainline-mps2` | 0: none | mainline as released, with its own `mps2_defconfig` for Arm's Cortex-M boards |
 | `rp2350-layer1` | 01-05 | the Fruit Jam's xipImage, read in place from flash |
-| `rp2350-faults` | 01-06 | the same, with user faults as signals and a kernel stack overflow as a panic |
+| `rp2350-faults` | 01-07 | the same, with user faults as signals and a kernel stack overflow as a panic, and a backported no-MMU procfs fix |
 
 ## The pin and the submission base
 
@@ -44,14 +44,14 @@ cpio nor pahole is needed.
 
 ```bash
 B=${P2NUX_BUILD:-~/p2linux-build}; mkdir -p $B
-curl -fL -o $B/linux-7.3.4.tar.xz https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.4.tar.xz
-echo "b11b6df8295e8e991ff040b71aaa4994a8b55caa23b6b092907f195b5840fd1f  $B/linux-7.3.4.tar.xz" | sha256sum -c
-python3 tools/kernel-tree.py create $B/linux-7.3.4-work          # the archive, every layer, the owned files
-python3 tools/kernel-tree.py build  $B/linux-7.3.4-work rp2350-faults   # a new $B/out/rp2350-faults/<UTC time>/
-python3 tools/kernel-tree.py create $B/linux-7.3.4-l1 --upto 05-rp2350-udc   # layer 1 alone
-python3 tools/kernel-tree.py build  $B/linux-7.3.4-l1 rp2350-layer1
-python3 tools/kernel-tree.py create $B/linux-7.3.4-l0 --upto 0   # layer 0: the archive alone
-python3 tools/kernel-tree.py build  $B/linux-7.3.4-l0 mainline-mps2
+curl -fL -o $B/linux-7.3.5.tar.xz https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.5.tar.xz
+echo "8f293f83d54f0b7b9be56863ebc5e4ea79d73e530b4ae55c572be97ef39f0990  $B/linux-7.3.5.tar.xz" | sha256sum -c
+python3 tools/kernel-tree.py create $B/linux-7.3.5-work          # the archive, every layer, the owned files
+python3 tools/kernel-tree.py build  $B/linux-7.3.5-work rp2350-faults   # a new $B/out/rp2350-faults/<UTC time>/
+python3 tools/kernel-tree.py create $B/linux-7.3.5-l1 --upto 05-rp2350-udc   # layer 1 alone
+python3 tools/kernel-tree.py build  $B/linux-7.3.5-l1 rp2350-layer1
+python3 tools/kernel-tree.py create $B/linux-7.3.5-l0 --upto 0   # layer 0: the archive alone
+python3 tools/kernel-tree.py build  $B/linux-7.3.5-l0 mainline-mps2
 ```
 
 `create` refuses an existing directory, a directory inside the repository or holding it, and an archive whose sha256 is not the
@@ -91,7 +91,7 @@ bytes per subsystem.
 Edit upstream files in a tree, then fold the change into the layer it belongs to:
 
 ```bash
-python3 tools/kernel-layers.py fold $B/linux-7.3.4-work LAYER
+python3 tools/kernel-layers.py fold $B/linux-7.3.5-work LAYER
 python3 tools/kernel-layers.py verify          # every layer applies in order; owned files one layer each
 python3 tools/kernel-layers.py create DIR --upto LAYER     # a tree of the layers up to LAYER, to build alone
 ```
