@@ -197,6 +197,25 @@ class Applets(unittest.TestCase):
             self.assertEqual(hashlib.sha256(image.read_bytes()).hexdigest(), made, "a clean card is not written")
 
 
+class Jobs(unittest.TestCase):
+    """kill %n signals and returns: a job that catches the signal runs on, a stopped one is continued to act on it"""
+
+    def test_kill_a_job_that_catches_the_signal(self):
+        catcher = ("python3 -c 'import signal, time; signal.signal(signal.SIGUSR1, "
+                   "lambda *a: print(\"caught\", flush=True)); time.sleep(60)'")
+        r = sh(f"{catcher} & sleep 1; kill -10 %1; echo after; sleep 1; jobs; kill %1; sleep 1; jobs; echo end")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout.count(b"caught"), 1, r.stdout)
+        self.assertIn(b"after\n", r.stdout)
+        self.assertRegex(r.stdout, rb"\[1\] Running [^\n]*\n")
+        self.assertTrue(r.stdout.endswith(b"end\n"), r.stdout)
+
+    def test_kill_a_stopped_job(self):
+        r = sh("sleep 60 & kill -19 %1; jobs; kill %1; sleep 1; jobs; echo end")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertRegex(r.stdout, rb"^\[1\] [0-9]+\n\[1\] Stopped sleep\n\[1\]\+ Done sleep\nend\n$")
+
+
 class Init(unittest.TestCase):
     def test_initctl_bytes(self):
         """each byte on /dev/initctl as init's handler reads it: `r` the restart, `h` the halt, anything else

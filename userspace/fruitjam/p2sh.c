@@ -4193,7 +4193,12 @@ static int jobs_bg(unsigned want)
     return 0;
 }
 
-/* Kill every PID in a job. SIGSTOP/SIGTSTP marks Stopped; else reap the slot. */
+/*
+ * Signal every PID in a job. SIGSTOP/SIGTSTP marks it Stopped and SIGCONT Running; any other signal goes to a stopped
+ * job with a SIGCONT after it, so it can act on it (a stopped process keeps a SIGTERM pending), as other shells do.
+ * Nothing waits here: a job that catches the signal (netup -r's SIGUSR1, its renewal) runs on, and one the signal
+ * ends is reaped by jobs_reap, before the next prompt or at `jobs`, as "Done".
+ */
 static int jobs_kill(unsigned want, int sig)
 {
     unsigned j, pick;
@@ -4208,18 +4213,10 @@ static int jobs_kill(unsigned want, int sig)
         jobtab[pick].stopped = 1;
         return result;
     }
-    if (sig == SIGCONT) {
-        jobtab[pick].stopped = 0;
-        return result;
-    }
-    for (j = 0; j < jobtab[pick].np; ++j) {
-        int st;
-        if (!jobtab[pick].pid[j]) continue;
-        while (waitpid(jobtab[pick].pid[j], &st, 0) < 0)
-            if (errno != EINTR) break;
-        jobtab[pick].pid[j] = 0;
-    }
-    jobtab[pick].used = 0;
+    if (jobtab[pick].stopped && sig != SIGCONT)
+        for (j = 0; j < jobtab[pick].np; ++j)
+            if (jobtab[pick].pid[j])
+                kill(jobtab[pick].pid[j], SIGCONT);
     jobtab[pick].stopped = 0;
     return result;
 }
