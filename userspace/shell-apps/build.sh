@@ -14,12 +14,20 @@ command -v "${cross}gcc" >/dev/null 2>&1 ||
     { echo "no FDPIC cross compiler at ${cross}gcc (toolchain/build.sh)" >&2; exit 2; }
 . "$here/../fdpic/flags.sh"
 APPS="head tail wc hexdump clear uname cksum sha256sum reboot grep"
+NET_APPS="wifi netup ping"     # the network's: tinynet, the memory functions and the resolver, at an 8 KiB stack
 mkdir -p "$out/bin" "$out/obj"
 cflags="$fdpic_cflags -ffreestanding -fno-builtin -ffile-prefix-map=$here=."
 # shellcheck disable=SC2086 # the flag lists are word lists by design
 "${cross}gcc" $cflags -c "$here/tinyio.c" -o "$out/obj/tinyio.o"
 # shellcheck disable=SC2086
 "${cross}gcc" $cflags -c "$here/tinyio_sys.c" -o "$out/obj/tinyio_sys.o"
+for f in tinynet tinynet_sys resolve; do
+    # shellcheck disable=SC2086
+    "${cross}gcc" $cflags -c "$here/$f.c" -o "$out/obj/$f.o"
+done
+# the loops would otherwise be recognized as memcpy and memset, and compiled into calls to themselves
+# shellcheck disable=SC2086
+"${cross}gcc" $cflags -fno-tree-loop-distribute-patterns -c "$here/tinymem.c" -o "$out/obj/tinymem.o"
 # shellcheck disable=SC2086
 "${cross}gcc" $cflags -c "$here/../fdpic/start.S" -o "$out/obj/start.o"
 # shellcheck disable=SC2086
@@ -35,6 +43,18 @@ for app in $APPS; do
     "${cross}strip" $fdpic_strip "$out/bin/$app"
     programs="$programs $out/bin/$app"
 done
+net=
+for app in $NET_APPS; do
+    # shellcheck disable=SC2086
+    "${cross}gcc" $cflags -c "$here/$app.c" -o "$out/obj/$app.o"
+    # shellcheck disable=SC2086
+    "${cross}gcc" $cflags $fdpic_ldflags -Wl,-z,stack-size=8192 -nostdlib \
+        "$out/obj/start.o" "$out/obj/start_c.o" "$out/obj/$app.o" "$out/obj/resolve.o" "$out/obj/tinynet.o" \
+        "$out/obj/tinynet_sys.o" "$out/obj/tinymem.o" "$out/obj/tinyio.o" "$out/obj/tinyio_sys.o" \
+        -lgcc -o "$out/bin/$app"
+    "${cross}strip" $fdpic_strip "$out/bin/$app"
+    net="$net $out/bin/$app"
+done
 # shellcheck disable=SC2086
-python3 "$here/../fdpic/check.py" --stack 4096 $programs > "$out/shell-apps.check.json" ||
+python3 "$here/../fdpic/check.py" --stack 4096 $programs --stack 8192 $net > "$out/shell-apps.check.json" ||
     { cat "$out/shell-apps.check.json" >&2; exit 1; }

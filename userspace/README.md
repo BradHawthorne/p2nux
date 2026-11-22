@@ -10,6 +10,7 @@ into a romfs in the userland's flash slot (0x10900000), which the kernel reads i
 | [fdpic/](fdpic/README.md) | the recipe every program is built with, and the gate it passes |
 | [fruitjam/](fruitjam/p2sh.c) | `/init`: `p2sh.c` and `parser.c`; `stack_bound.py` holds its stack to 6 KiB of its 8 |
 | [shell-apps/](shell-apps/tinyio.h) | head, tail, wc, grep, cksum, sha256sum, hexdump, clear, uname and reboot, over `tinyio` |
+| [shell-apps/](shell-apps/tinynet.h) | wifi, netup and ping, the network's tools, over `tinynet` beside `tinyio` |
 | [../tools/userland.py](../tools/userland.py) | the slot: the tree's layout, the gate again, the romfs and a manifest |
 
 ## Building the slot
@@ -36,6 +37,12 @@ late still sees `/etc/issue` and the `p2sh ready` line, and init starts another 
 Every command in `/bin` but the shell apps is a link to `/init`, which runs the command its name says. The SD card
 (`/dev/fjsd1`, ext2, mounted at `/mnt` after `fsck.ext2`) has no driver in this kernel yet: init looks for it once
 and goes on without it.
+
+The network's tools drive the Wi-Fi the kernel's C6 driver (layer 09) gives as `wlan0` and `/dev/c6ctl`: `wifi
+scan|join [FILE]|leave|status`, where FILE (`/etc/wifi/psk` unless named) holds the network's name and passphrase and
+must be root's and mode 0600; `netup wlan0`, DHCP for the address, the route and the name server (written to
+`/tmp/run/resolv.conf`, which `/etc/resolv.conf` links to), then the clock set from NTP; `netup -r` stays to renew the
+lease, and renews at once on SIGUSR1; `ping HOST [COUNT]`, by address or by name.
 
 ## Tests
 

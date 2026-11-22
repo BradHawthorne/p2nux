@@ -94,8 +94,10 @@ class Built(unittest.TestCase):
         self.assertEqual(manifest["slot_sha256"], userland.sha(blob))
         self.assertEqual(manifest["romfs_sha256"], userland.sha((self.out[0] / "userland.romfs").read_bytes()))
         programs = manifest["programs"]
-        self.assertEqual(set(programs), {"/init"} | {f"/bin/{a}" for a in userland.APPS})
+        self.assertEqual(set(programs), {"/init"} | {f"/bin/{a}" for a in userland.APPS + userland.NET_APPS})
         self.assertEqual(programs["/init"]["stack"], 8192)
+        for a in userland.NET_APPS:
+            self.assertEqual(programs[f"/bin/{a}"]["stack"], userland.NET_STACK, a)
         for name, row in programs.items():
             self.assertEqual(row["static_fixups"], row["writable_static_fixups"], name)
 

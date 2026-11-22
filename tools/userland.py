@@ -53,6 +53,9 @@ COMMANDS = ("sh echo pwd cd ls cat mkdir cp rm mount umount sync ps free sleep r
             "issue kill dd chown chgrp chmod mkfs.ext2 fsck.ext2 stat dmesg mv ln touch date df du cmp test [ true false "
             "id whoami head tail wc grep uname clear").split()
 APPS = "head tail wc hexdump clear uname cksum sha256sum reboot grep".split()
+# the network's programs (wlan0, kernel layer 09): their own 8 KiB stacks, for the DHCP and DNS buffers
+NET_APPS = "wifi netup ping".split()
+NET_STACK = 8192
 
 # The machine's two identities: root, and one user, whose home is on the card init mounts at /mnt (/home links to
 # /mnt/home); its passwd entry names the card's path itself
@@ -69,7 +72,7 @@ def layout(build):
     """[(path, kind, mode, data)] in the order a reader lists them; kind is dir, file, symlink or chr (data its
     (major, minor))"""
     init = Path(build) / "init" / "init"
-    apps = {a: Path(build) / "shell-apps" / "bin" / a for a in APPS}
+    apps = {a: Path(build) / "shell-apps" / "bin" / a for a in APPS + NET_APPS}
     rows = [("dev", "dir", 0o755, b""),
             # the kernel opens /dev/console for init's standard streams before init mounts devtmpfs over /dev
             ("dev/console", "chr", 0o600, (5, 1)),
@@ -80,11 +83,13 @@ def layout(build):
             ("tmp", "dir", 0o755, b""),
             ("etc", "dir", 0o755, b""), ("etc/passwd", "file", 0o644, PASSWD), ("etc/group", "file", 0o644, GROUP),
             ("etc/os-release", "file", 0o644, OS_RELEASE), ("etc/issue", "file", 0o644, ISSUE),
+            # netup writes the lease's DNS servers into init's runtime directory: the root filesystem is read-only
+            ("etc/resolv.conf", "symlink", 0o777, b"/tmp/run/resolv.conf"),
             ("home", "symlink", 0o777, b"/mnt/home")]
     for c in COMMANDS:
         rows.append((f"bin/{c}", "symlink", 0o777, b"/init") if c not in apps else
                     (f"bin/{c}", "file", 0o755, apps[c].read_bytes()))
-    rows += [(f"bin/{a}", "file", 0o755, apps[a].read_bytes()) for a in APPS if a not in COMMANDS]
+    rows += [(f"bin/{a}", "file", 0o755, apps[a].read_bytes()) for a in APPS + NET_APPS if a not in COMMANDS]
     return rows
 
 
@@ -93,7 +98,7 @@ def check(rows):
     out = {}
     for path, kind, mode, data in rows:
         if kind == "file" and data[:4] == b"\x7fELF":
-            stack = INIT_STACK if path == "init" else APP_STACK
+            stack = INIT_STACK if path == "init" else NET_STACK if path[4:] in NET_APPS else APP_STACK
             try:
                 out["/" + path] = fdpic.elf_details(data, stack)
             except ValueError as error:
