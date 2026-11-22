@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # Copyright (C) 2026 Brad Hawthorne
+# init's, until it leaves the C library (the shell apps start from start.S and link none: README.md).
 # Source after setting cross to the FDPIC compiler's prefix. The C library's own startup only: uClibc's crt1.o and
 # crtreloc.o relocate the program and start libc, crti.o and crtn.o frame _init and _fini. GCC's crtbeginT.o and
 # crtend.o are left out (-nostartfiles): their C++, unwind and transactional-memory registration puts pointers that

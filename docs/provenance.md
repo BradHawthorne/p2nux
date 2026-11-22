@@ -130,4 +130,6 @@ The kernel's xipImage is Linux and the layers, GPL-2.0; Arm's kernel links no co
 
 - **The boot stub**, built on the pico-sdk. Of its 62,855 bytes of code and data, 23,250 are ours; the rest are the
   pico-sdk (BSD-3-Clause; its `printf` is MIT), TinyUSB (MIT), newlib and libgcc.
-- **User programs**, linked with uClibc-ng (LGPL-2.1) and libgcc (GPL-3.0 with the GCC Runtime Library Exception).
+- **User programs.** The shell apps link no C library: their startup is this repository's (`userspace/fdpic`), and
+  libgcc (GPL-3.0 with the GCC Runtime Library Exception) supplies only what the compiler calls. init is still
+  linked with uClibc-ng (LGPL-2.1) and libgcc, until it moves to the same startup.

@@ -5,9 +5,23 @@ Every program for the board is a static ARM FDPIC ELF, built one way and checked
 | File | What |
 | --- | --- |
 | [flags.sh](flags.sh) | the compiler's, the linker's and the strip's flags, one owner for every build script |
-| [startup.sh](startup.sh) | the C library's startup objects, linked explicitly with `-nostartfiles` |
+| [start.S](start.S), [start.c](start.c), [fixup.h](fixup.h) | the board's own program startup: the entry, the relocation, then `main` |
+| [startup.sh](startup.sh) | the C library's startup objects, linked explicitly with `-nostartfiles` (init, until it leaves the C library) |
 | [check.py](check.py) | the gate: the ELF's form, its static fixups, and the rule below |
 | [tests/test_check.py](tests/test_check.py) | the recipe against GCC's default startup, on programs built here |
+| [tests/test_fixup.py](tests/test_fixup.py) | the relocation's contract on the host, under ASan and UBSan |
+| [tests/fixprobe.c](tests/fixprobe.c) | the startup's board probe: pointers to strings, data and functions in initialized data (not shipped) |
+
+## The board's own startup
+
+The shell apps link no C library: `start.S` is their entry, and libgcc (GPL-3.0 with the GCC Runtime Library
+Exception) supplies only what the compiler calls. Linux's `binfmt_elf_fdpic` loads each segment where it fits and
+passes the program a loadmap in r7 (`ELF_FDPIC_PLAT_INIT`, `struct elf32_fdpic_loadmap`), with argc, argv, envp and
+the auxiliary vector on the stack. `start.S` finds `.rofixup` from the pc (it is in the read-only segment with the
+code, so no fixup names it), `fixup.h` moves each word the list names by its segment's offset and returns the GOT's
+address, the list's last entry, and `start.S` puts it in r9, aligns the stack and calls `main(argc, argv, envp)`;
+`main`'s return is the exit status. The kernel clears the bss. A program that holds no pointer has no list and no
+GOT, and r9 is 0. The contract is the one the gate below checks, and the one uClibc's `crtreloc.c` meets for init.
 
 ## Why the startup is linked by hand
 

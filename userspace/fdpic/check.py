@@ -11,8 +11,8 @@ dynamic relocations the static startup does not apply), EABI version 5 without t
 inside an executable load segment, no PT_INTERP and no PT_DYNAMIC, a GNU_STACK that is not executable and asks for
 exactly the stack the build gave (-z stack-size), and no runtime relocation section.
 
-The fixups are uClibc's: crtreloc.c rewrites each word that .rofixup names, at every exec, and the list ends with
-the GOT's address. Each target must be an initialized word of a load segment, each nonzero value must point into
+The fixups are the startup's: start.S and fixup.h (and uClibc's crtreloc.c, for init) rewrite each word that .rofixup
+names, at every exec, and the list ends with the GOT's address; a program with no pointer has neither list nor GOT. Each target must be an initialized word of a load segment, each nonzero value must point into
 the program's own segments (one past the last segment's end is allowed, as uClibc allows it), no word may be named
 twice, and every nonzero GOT word must be named. A fixup may never land in a read-only segment: a no-MMU kernel
 maps a program's read-only segment once and shares it with every process that runs it (binfmt_elf_fdpic.c maps it
@@ -96,12 +96,14 @@ def static_fixups(data, loads, shoff, shsize, shnum, shstrndx):
     named = sections(data, shoff, shsize, shnum, shstrndx)
     if any(kind in (SHT_RELA, SHT_REL) and size for kind, _, _, size in named.values()):
         raise ValueError("a runtime relocation section: the static startup applies only .rofixup")
+    if ".rofixup" not in named and ".got" not in named:
+        return {"static_fixup_bytes": 0, "static_fixup_count": 0, "static_got_bytes": 0}   # nothing to relocate
     try:
         _, _, offset, size = named[".rofixup"]
         _, got_addr, got_offset, got_size = named[".got"]
     except KeyError as error:
-        raise ValueError("a static FDPIC program has .rofixup and .got") from error
-    if size < 8 or size % 4 or got_size % 4:
+        raise ValueError("a static FDPIC program has both .rofixup and .got, or neither") from error
+    if size < 4 or size % 4 or got_size % 4:   # at least the GOT's own address
         raise ValueError("invalid .rofixup or .got size")
     entries = struct.unpack_from(f"<{size // 4}I", data, offset)
     if entries[-1] != got_addr:
@@ -135,6 +137,8 @@ def writable_fixups(data, loads):
     """How many fixups the program has; ValueError if one modifies a read-only (shared) load segment."""
     fields = struct.unpack_from("<HHIIIIIHHHHHH", data, 16)
     named = sections(data, fields[5], fields[10], fields[11], fields[12])
+    if ".rofixup" not in named:
+        return 0
     _, _, offset, size = named[".rofixup"]
     count = 0
     for target in struct.unpack_from(f"<{size // 4}I", data, offset)[:-1]:

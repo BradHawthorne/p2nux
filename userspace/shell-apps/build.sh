@@ -1,9 +1,9 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
 # Copyright (C) 2026 Brad Hawthorne
-# The shell apps, freestanding over tinyio and the C library's FDPIC startup, into OUT/bin:
+# The shell apps, freestanding over tinyio and the board's own FDPIC startup (../fdpic/start.S), into OUT/bin:
 #     OUT=DIR [CROSS_COMPILE=PREFIX] userspace/shell-apps/build.sh
-# Each is linked with a 4 KiB stack, stripped and checked (../fdpic/check.py).
+# Each is linked with a 4 KiB stack and no C library (libgcc alone), stripped and checked (../fdpic/check.py).
 set -eu
 export LC_ALL=C
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
@@ -13,7 +13,6 @@ out=${OUT:?set OUT to a build directory outside the repository}
 command -v "${cross}gcc" >/dev/null 2>&1 ||
     { echo "no FDPIC cross compiler at ${cross}gcc (toolchain/build.sh)" >&2; exit 2; }
 . "$here/../fdpic/flags.sh"
-. "$here/../fdpic/startup.sh"
 APPS="head tail wc hexdump clear uname cksum sha256sum reboot grep"
 mkdir -p "$out/bin" "$out/obj"
 cflags="$fdpic_cflags -ffreestanding -fno-builtin -ffile-prefix-map=$here=."
@@ -21,14 +20,18 @@ cflags="$fdpic_cflags -ffreestanding -fno-builtin -ffile-prefix-map=$here=."
 "${cross}gcc" $cflags -c "$here/tinyio.c" -o "$out/obj/tinyio.o"
 # shellcheck disable=SC2086
 "${cross}gcc" $cflags -c "$here/tinyio_sys.c" -o "$out/obj/tinyio_sys.o"
+# shellcheck disable=SC2086
+"${cross}gcc" $cflags -c "$here/../fdpic/start.S" -o "$out/obj/start.o"
+# shellcheck disable=SC2086
+"${cross}gcc" $cflags -c "$here/../fdpic/start.c" -o "$out/obj/start_c.o"
 programs=
 for app in $APPS; do
     # shellcheck disable=SC2086
     "${cross}gcc" $cflags -c "$here/$app.c" -o "$out/obj/$app.o"
     # shellcheck disable=SC2086
-    "${cross}gcc" $cflags $fdpic_ldflags -Wl,-z,stack-size=4096 \
-        -nostartfiles "$fdpic_crt1" "$fdpic_crtreloc" "$fdpic_crti" \
-        "$out/obj/$app.o" "$out/obj/tinyio.o" "$out/obj/tinyio_sys.o" "$fdpic_crtn" -o "$out/bin/$app"
+    "${cross}gcc" $cflags $fdpic_ldflags -Wl,-z,stack-size=4096 -nostdlib \
+        "$out/obj/start.o" "$out/obj/start_c.o" "$out/obj/$app.o" "$out/obj/tinyio.o" "$out/obj/tinyio_sys.o" \
+        -lgcc -o "$out/bin/$app"
     "${cross}strip" $fdpic_strip "$out/bin/$app"
     programs="$programs $out/bin/$app"
 done
