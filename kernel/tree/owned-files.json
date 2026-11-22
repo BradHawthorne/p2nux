@@ -111,6 +111,41 @@
       "source": "kernel/files/drivers/block/fruitjam_sd/fruitjam_sd_cmd_instr.h",
       "destination": "drivers/block/fruitjam_sd/fruitjam_sd_cmd_instr.h",
       "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/net/fruitjam_c6/Kconfig",
+      "destination": "drivers/net/fruitjam_c6/Kconfig",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/net/fruitjam_c6/Makefile",
+      "destination": "drivers/net/fruitjam_c6/Makefile",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/net/fruitjam_c6/fruitjam_c6.h",
+      "destination": "drivers/net/fruitjam_c6/fruitjam_c6.h",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/net/fruitjam_c6/fruitjam_c6_hw.h",
+      "destination": "drivers/net/fruitjam_c6/fruitjam_c6_hw.h",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/net/fruitjam_c6/fruitjam_c6_proto.h",
+      "destination": "drivers/net/fruitjam_c6/fruitjam_c6_proto.h",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/net/fruitjam_c6/fruitjam_c6_link.c",
+      "destination": "drivers/net/fruitjam_c6/fruitjam_c6_link.c",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/net/fruitjam_c6/fruitjam_c6_nic.c",
+      "destination": "drivers/net/fruitjam_c6/fruitjam_c6_nic.c",
+      "mode": "0644"
     }
   ]
 }

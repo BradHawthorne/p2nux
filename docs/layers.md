@@ -277,7 +277,7 @@ and DMA channels 0 and 12 when busy. Every pin, pad and function select it uses 
 derived from clk_sys, which must be 324 MHz: the engine reads the device tree's `/sysclk` `clock-frequency` and
 refuses another.
 
-Measured: not on the board. The identity `rp2350-sd` (01-08, `rp2350-layer1`'s config plus `FRUITJAM_SD`) builds
+Measured on the board on 2026-11-21 (the commit's record: a 31 GB card trained to 46 MHz, its ext2 partition checked and mounted at boot, raw reads stable, a 256 KiB write intact after a remount). The identity `rp2350-sd` (01-08, `rp2350-layer1`'s config plus `FRUITJAM_SD`) builds
 `7db70773`, 1,807,152 bytes, byte for byte from two fresh trees on 2026-11-21 with no warnings; `__log_buf` is at
 `0x1101f198`. On the host (`tools/tests/test_fruitjam_sd.py`), the engine as the kernel builds it runs 121 cases
 against a card model under ASan and UBSan, and its PIO programs run cycle by cycle against a card.
@@ -317,7 +317,81 @@ against a card model under ASan and UBSan, and its PIO programs run cycle by cyc
     declaration and 4 `uint*_t` in the host build's typedefs. Open: clean before an RFC, with `W=1` and sparse.
 11. **Disclosure.** As layer 1 (Layer 1, item 11).
 12. **Open.**
-    - Not yet run on the board in this form (the board test sequence is the next step).
     - Card detect (GPIO33) is not read: the card is looked for once, at boot, and a card changed after boot is
       not seen.
     - One fixed SRAM bounce; the engine and the device are single-instance.
+
+## Layer 09: the Fruit Jam's ESP32-C6 as wlan0
+
+The Fruit Jam's Wi-Fi is an ESP32-C6 on its own SPI link: SCK GPIO30, MOSI GPIO31, MISO GPIO28, CS GPIO46, and
+READY on GPIO3. With c6-nic on the C6 (this project's firmware, `firmware/c6-nic` in the reference tree, shipped
+apart: Apache-2.0, built on ESP-IDF), the C6 is the station: it scans, joins and keeps the link, and hands Ethernet
+frames across. 09 makes those frames `wlan0`, under Linux's own stack, and passes the station's commands through
+`/dev/c6ctl`. Its files are `drivers/net/fruitjam_c6/`, with its own Kconfig (`FRUITJAM_C6`) and Makefile:
+
+- **The link engine** (`fruitjam_c6_link.c`, `fruitjam_c6_hw.h`): PIO2's state machine 2 as a one-bit SPI-HD
+  master in mode 3 at 18 MHz (instruction slots 20-22), the data phases past eight bytes moved by DMA channels 14
+  and 15, CS and READY on SIO. c6-nic's 52-byte register block is read twice and taken only when the two reads
+  agree.
+- **The contract** (`fruitjam_c6_proto.h`): c6-nic's registers and frames, version 1. Who may send and who may read
+  is in the C6's counters, never in an interrupt: a frame goes when a receive buffer is armed, and one is read
+  while the C6 says one is queued.
+- **The network driver** (`fruitjam_c6_nic.c`): at boot, from a work item, it looks for c6-nic for up to five
+  seconds and registers `wlan0` (the C6's MAC address) and `/dev/c6ctl` (root's, 0600) when it answers; a C6 with
+  other firmware (Adafruit's nina-fw) gets nothing registered. The link runs while anyone uses it, `wlan0` up or
+  `/dev/c6ctl` open, and closes when the last user goes, so an idle board drives no SPI; one thread owns it. The
+  carrier is set from the C6's link byte when the link opens, then from its link events. `/dev/c6ctl` carries one
+  command a `write()` and one reply or event a `read()`, untouched, and writers are serialized.
+
+What the lab driver it comes from relied on, this one does not. The development tree's driver was started by hand
+under the C6's maintenance claim, and found PIO2 and the DMA already out of reset (the audio and USB host drivers
+did that). `fj_c6_acquire()` releases PIO2, the DMA, IO_BANK0 and PADS_BANK0 from reset itself (never into
+reset), sets PIO2's GPIO window to 16 unless a running state machine uses the other, and refuses state machine 2
+and DMA channels 14 and 15 when they are in use. The lab driver's `/proc/c6nic` controls (pause, polling modes,
+per-turn logs, caps, throttles) are left out, and nothing here drives the C6's reset or boot pins.
+
+Measured on the board on 2026-11-21, with the boot stub (`b443191f`), this identity (`rp2350-wifi`, `3d35f7d3`),
+and a test userland: this repository's, with the development tree's `wifi`, `netup` and `ping` added (not
+shipped: they link uClibc-ng). c6-nic `dcfdc180` was found 0.33 s into the boot, on the first look. A scan
+listed 6 networks; a WPA2 join came up in 75 ms; `netup` had a DHCP lease in 1.5 s, the resolver and the clock;
+20 of 20 pings to the router and 4 of 4 to one.one.one.one by name were answered; a leave and a second join came up in
+60 ms. In the same driver before its style fixes, with the soft-lockup and hung-task detectors set to panic: 600
+pings in 10 minutes, all answered (the router 19 ms on average, one.one.one.one 35 ms), then 10 leaves and joins, all up in
+53-158 ms, with no lockup or BUG. Without layer 09 (`rp2350-sd`) the kernel has no networking and no `wlan0`.
+
+### The checklist
+
+1. **Layer.** A board driver, after the SD card; nothing depends on it, and it builds only with `FRUITJAM_C6`,
+   which only `rp2350-wifi` sets.
+2. **Shared kernel files.** `drivers/net/Kconfig` (its Kconfig sourced before `if NETDEVICES`, so the driver needs
+   `NET` alone) and `drivers/net/Makefile`, one line each; the rest is owned files.
+3. **Existing upstream code first.** Open: no cfg80211. The C6 runs the station in its own firmware, as a FullMAC
+   card does; upstream, such a device is a cfg80211 driver with `nl80211` for scan and join, where here a private
+   character device carries c6-nic's own commands. The link is the ESP32's SPI-HD slave protocol, which no upstream
+   driver speaks.
+4. **The standard subsystem.** The network device and Linux's IPv4 stack are met: ARP, IP, routes, sockets and DHCP
+   by a user program. The wireless subsystem is not (item 3).
+5. **Description by device tree.** Open: the driver starts from an initcall on the Fruit Jam
+   (`of_machine_is_compatible`), with no node of its own; the pins, PIO2, its state machine and program slots, the
+   DMA channels and the link's 18 MHz are fixed in the source.
+6. **Instruments.** None: the lab driver's `/proc/c6nic` is left out. `wlan0`'s counters are the standard ones.
+7. **Profiles and lab code.** None: `FRUITJAM_C6` does not depend on `FRUITJAM_DEV`, and the lab driver's
+   maintenance claim, polling modes and turn log are left out.
+8. **Names.** Open: `wlan0` by name, before the stack could name it; `/dev/c6ctl` and `c6-nic` are the board's.
+9. **Licence and provenance.** Every file is GPL-2.0-only with the owner's copyright, and ip-check passes. The
+   engine and the network driver are cut down from the owner's own development driver for the C6 (reference tree,
+   GPL-2.0-only), and the contract is the owner's c6-nic contract; nothing in them comes from ESP-IDF or
+   ESP-Hosted. The SPI-HD command bytes are the ESP32-C6's documented slave protocol.
+10. **Upstream style.** `checkpatch.pl --strict` of v7.3.5 (2026-11-21): the 09 patch has no errors, warnings or
+    checks; the owned files (`-f`) have no errors, no warnings and 77 checks, 74 of them lines over 100 columns.
+11. **Disclosure.** As layer 1 (Layer 1, item 11).
+12. **Open.**
+    - `wlan0` counts received frames it has no protocol for as drops (713 of 5,004 in the 10-minute soak): no
+      IPv6 is built, and a home network sends it. Not yet confirmed frame by frame.
+    - The user programs: `wifi`, `netup` and `ping` are not in this repository's userland yet, which links no
+      libc; nor is the way a user's credentials reach `/etc/wifi/psk`.
+    - The C6's reset is not driven: a C6 that has stopped answering needs the board power-cycled.
+    - Single instance. The link's rate under this driver is not measured: the development kernel carried TCP at
+      0.18-0.24 MB/s each way with c6-nic's release build (2026-11-21), half its figure a month before, and that
+      is not explained yet.
+

@@ -1,5 +1,5 @@
 {
-  "_doc": "The kernel delta as an ordered series (tools/kernel-layers.py). Each layer is kernel/layers/<name>.patch, applied in order to the pinned archive, plus the owned files it installs. Owned files that several layers write are listed under 'split': the patches carry them, and the series ends at the repository's copy. Layers 01-03 are mainline fixes the platform needs; 04-05 are layer 1, the RP2350 SoC core and its USB-CDC console; 06 is generic v7-M and v8-M Mainline fault handling, user faults as signals and a kernel stack overflow as a panic; 07 is a backport of someone else's fix, carried unchanged until the pinned stable release has it; 08 is the Fruit Jam's SD card slot as a block device (docs/layers.md).",
+  "_doc": "The kernel delta as an ordered series (tools/kernel-layers.py). Each layer is kernel/layers/<name>.patch, applied in order to the pinned archive, plus the owned files it installs. Owned files that several layers write are listed under 'split': the patches carry them, and the series ends at the repository's copy. Layers 01-03 are mainline fixes the platform needs; 04-05 are layer 1, the RP2350 SoC core and its USB-CDC console; 06 is generic v7-M and v8-M Mainline fault handling, user faults as signals and a kernel stack overflow as a panic; 07 is a backport of someone else's fix, carried unchanged until the pinned stable release has it; 08 is the Fruit Jam's SD card slot as a block device; 09 is its ESP32-C6, running c6-nic, as wlan0 (docs/layers.md).",
   "layers": [
     {
       "name": "01-nommu-mremap-vma-tree",
@@ -80,6 +80,21 @@
         "drivers/block/fruitjam_sd/fruitjam_sd_rx_instr.h",
         "drivers/block/fruitjam_sd/fruitjam_sd_tx_instr.h",
         "drivers/block/fruitjam_sd/fruitjam_sd_cmd_instr.h"
+      ]
+    },
+    {
+      "name": "09-fruitjam-c6",
+      "group": "board device",
+      "what": "the Fruit Jam's ESP32-C6, running c6-nic, as wlan0 and /dev/c6ctl: SPI-HD over PIO2 and DMA, the C6 the station, Linux's own stack above its Ethernet frames",
+      "upstream": "none planned (a board driver for our own C6 firmware)",
+      "owned": [
+        "drivers/net/fruitjam_c6/Kconfig",
+        "drivers/net/fruitjam_c6/Makefile",
+        "drivers/net/fruitjam_c6/fruitjam_c6.h",
+        "drivers/net/fruitjam_c6/fruitjam_c6_hw.h",
+        "drivers/net/fruitjam_c6/fruitjam_c6_proto.h",
+        "drivers/net/fruitjam_c6/fruitjam_c6_link.c",
+        "drivers/net/fruitjam_c6/fruitjam_c6_nic.c"
       ]
     }
   ],

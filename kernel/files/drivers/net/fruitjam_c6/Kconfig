@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Brad Hawthorne
+
+config FRUITJAM_C6
+	bool "Adafruit Fruit Jam ESP32-C6 Wi-Fi (c6-nic)"
+	depends on ARCH_FRUITJAM && SOC_RP2350 && NET && OF
+	help
+	  The Fruit Jam's ESP32-C6, running the c6-nic firmware, as the
+	  network interface wlan0, with /dev/c6ctl for the station's
+	  commands (scan, join, leave, status). The C6 keeps the Wi-Fi link
+	  itself; Linux sees Ethernet frames. The link is SPI-HD at 18 MHz,
+	  driven through PIO2 (state machine 2, instruction slots 20-22) and
+	  DMA channels 14 and 15, with CS on GPIO46 and READY on GPIO3.
+
+	  At boot the driver looks for c6-nic for five seconds and
+	  registers nothing if other firmware (Adafruit's nina-fw) runs on
+	  the C6. The link runs only while wlan0 is up or /dev/c6ctl is
+	  open. It runs only with clk_sys at 324 MHz.

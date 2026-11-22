@@ -97,6 +97,25 @@ The development driver's comments named the pico-sdk's PIO helpers (`pio_add_pro
 `pio_sm_restart`, `pio_sm_exec`) as the behaviour they matched; the code had no text of them. Those comments are
 the datasheet's now (its PIO registers: INSTR_MEM, CTRL's SM_RESTART, FDEBUG, SHIFTCTRL's FJOIN_RX, SMx_INSTR).
 
+## Layer 09, 2026-11-21
+
+09-fruitjam-c6 is cut down from the owner's own development driver for the C6 (the reference tree's, GPL-2.0-only),
+with its lab controls, polling modes and turn log left out; the contract (`fruitjam_c6_proto.h`) is the owner's
+c6-nic contract. The facts are the RP2350 datasheet (PIO, DMA, RESETS, the pads and IO banks, SIO) and Espressif's
+documentation of the ESP32-C6's SPI-HD slave commands (RDBUF, WRDMA, RDDMA, WR_END, INT0).
+
+The owned files were compared with Espressif's Linux hosts for the ESP32 family: espressif/esp-hosted-linux at
+`477d5e5a3931`, ESP-Hosted-NG (espressif/esp-hosted, tag `release/ng-1.0.6`, `8626b42fd3f9`) and
+espressif/esp-hosted-mcu at `918feb3db96a` (each GPL-2.0-only in its Linux driver, Apache-2.0 in its firmware), with
+ESP-IDF v5.5.1's `components/esp_driver_spi` and
+`examples/peripherals/spi_slave_hd` (Apache-2.0), and Linux 7.3.5's `drivers/net`, `net/core` and `net/ethernet`.
+Done:
+
+| Where | Found | Done |
+| --- | --- | --- |
+| `fruitjam_c6_nic.c`, `fruitjam_c6_link.c` | Runs of Linux's include lists and the `pr_fmt` line; one-statement lines (`.ndo_validate_addr = eth_validate_addr,`, `while (!kthread_should_stop()) {`, `if (file->f_flags & O_NONBLOCK)`). | One form. Kept. |
+| every other file | No match. | |
+
 ## One licence in what ships
 
 One exception, by file type, for the device tree: a binding (`Documentation/devicetree/bindings/**.yaml`) carries

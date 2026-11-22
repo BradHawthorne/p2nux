@@ -1,0 +1,14 @@
+{
+  "_doc": "The whole series, 01-09, with the Fruit Jam's ESP32-C6 as wlan0 (layer 09): rp2350-sd's config plus NET, INET and FRUITJAM_C6, and without what wlan0 does not need: packet and unix sockets, IPv6, netfilter, traffic control, XFRM, the BPF syscall, INET_DIAG, the ethtool netlink, WIRELESS and NETDEVICES; the port tables at order 8. On 7.3.5 (2026-11-21) it builds byte for byte from two fresh trees, 3d35f7d3, 2,404,548 bytes (597,396 more than rp2350-sd), with rp2350-sd's 0 warnings and 23 more, every one GCC ignoring the BPF kfuncs' 'retain' attribute (net/core/filter.c, xdp.c, net/ipv4/tcp_cong.c, tcp_cubic.c), harmless with no BPF syscall.",
+  "upto": "09-fruitjam-c6",
+  "config": "kernel/identities/rp2350-wifi.config",
+  "kbuild": {
+    "KBUILD_BUILD_TIMESTAMP": "p2nux profile build",
+    "KBUILD_BUILD_VERSION": "1",
+    "KBUILD_BUILD_USER": "p2nux",
+    "KBUILD_BUILD_HOST": "fruitjam"
+  },
+  "expect": {
+    "image_sha256": "3d35f7d39356dfca9d06e25db13be8e7d9b127bd4e5956fc2dc73583489dc802"
+  }
+}

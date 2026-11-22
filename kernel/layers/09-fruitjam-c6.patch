@@ -1,0 +1,25 @@
+diff --git a/drivers/net/Kconfig b/drivers/net/Kconfig
+index ff79c466712df78a5f4b0a2c1a9b388e2e7edc14..17b1fd2e6efbfbb8b5f9ff0db6e5c5ba04a996da 100644
+--- a/drivers/net/Kconfig
++++ b/drivers/net/Kconfig
+@@ -22,6 +22,8 @@ menuconfig NETDEVICES
+ 
+ 	  If unsure, say Y.
+ 
++source "drivers/net/fruitjam_c6/Kconfig"
++
+ # All the following symbols are dependent on NETDEVICES - do not repeat
+ # that for each of the symbols.
+ if NETDEVICES
+diff --git a/drivers/net/Makefile b/drivers/net/Makefile
+index 88e4c485d6b2ff6aba20617ad3b5d1a3be1ec9cc..6adb56411d6aea21b029731cca5073db6b9e45ea 100644
+--- a/drivers/net/Makefile
++++ b/drivers/net/Makefile
+@@ -69,6 +69,7 @@ obj-$(CONFIG_SLHC) += slip/
+ obj-$(CONFIG_SUNGEM_PHY) += sungem_phy.o
+ obj-$(CONFIG_WAN) += wan/
+ obj-$(CONFIG_WLAN) += wireless/
++obj-$(CONFIG_FRUITJAM_C6) += fruitjam_c6/
+ obj-$(CONFIG_IEEE802154) += ieee802154/
+ obj-$(CONFIG_WWAN) += wwan/
+ obj-$(CONFIG_MCTP) += mctp/
