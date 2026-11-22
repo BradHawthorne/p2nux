@@ -24,14 +24,26 @@ This repository is being assembled one piece at a time, each piece entering only
   its own signal and a kernel stack overflow a panic, where mainline stops the machine.
 - **Layer 07**: a backport of Christian Brauner's fix that stops a private mmap of a procfs file deadlocking a no-MMU
   kernel's memory map, carried until the pinned stable release has it.
+- **Layer 08**: the Fruit Jam's microSD slot as a block device, `/dev/fjsd` and its partitions.
+- **Layer 09**: the ESP32-C6, running this project's c6-nic firmware, as `wlan0`, with IPv4 networking.
+- **Two builds of the kernel** ([docs/kernel.md](docs/kernel.md)): production, hardened, the only kind released, and
+  development (`CONFIG_FRUITJAM_DEV`, identity `rp2350-wifi-dev`), open and instrumented for a developer's bench:
+  `reboot bootsel`, a host's 1200-baud touch to BOOTSEL, an open debugger.
+- **The boot stub** ([docs/boot.md](docs/boot.md)): `boot/stub`, which the boot ROM starts from flash; it brings the
+  board up and jumps to the kernel, which runs in place.
+- **The userland** ([userspace/README.md](userspace/README.md)): `/init` and its shell, the shell apps, and `wifi`,
+  `netup` and `ping`, packed as a romfs into the userland's flash slot. Every program is built on the board's own
+  startup and C library (`userspace/libc`); none links uClibc-ng.
+- **The flashing tools**: `tools/uf2.py` and `tools/pack-image-flash.py`, for the stub, the Image and the slot.
 
-On Linux 7.3.5 the whole series' Image (`rp2350-faults`, `994a2f88`) booted the Fruit Jam to a shell on 2026-11-21,
-with the boot stub and userland of the project's lab bench: `/dev` and `/proc` list in full, the boot log has no
-warning, error or BUG, and a private mmap of `/proc/maps` fails with ENODEV where the lab kernel without layer 07
-deadlocked. The layer-1-only Image on 7.3.5 has not run on the board.
+On 2026-11-22 the board booted from this repository alone: its boot stub, the `rp2350-wifi` Image (`3d35f7d3`) and
+its userland. The checks covered files, accounts, jobs and signals, and the card (checked and mounted at boot, read
+past 2 GiB). On 2026-11-21 the same Image joined a WPA2 network, took a DHCP lease and answered pings by address and
+by name (with test builds of the network tools, since rebuilt here on the board's own C library and run again on
+2026-11-22). The development build `rp2350-wifi-dev` ran the same day and reached BOOTSEL from `reboot bootsel` in
+1 s. The layer-1-only Image on 7.3.5 has not run on the board.
 
-Next: the boot stub, a shell userland and the flashing tools, so that layer 1 boots on the board from this
-repository alone.
+Next: the first release, a production build of the base shell and Wi-Fi in one UF2, set up on first boot.
 
 ## Licence
 
