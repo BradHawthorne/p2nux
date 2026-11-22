@@ -52,4 +52,4 @@ lease, and renews at once on SIGUSR1; `ping HOST [COUNT]`, by address or by name
 
 `python3 tools/test-all.py` runs the host suites: the shell and its applets built for the host (`fruitjam/tests`),
 the shell apps over the host's system calls (`shell-apps/tests`), the gate on programs the cross toolchain builds
-(`fdpic/tests`), and the packer (`tools/tests/test_userland.py`), which also builds the slot twice and compares.
+(`fdpic/tests`), the C library against glibc and the kernel's headers (`libc/tests`), and the packer (`tools/tests/test_userland.py`), which also builds the slot twice and compares.

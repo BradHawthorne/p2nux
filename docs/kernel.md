@@ -14,7 +14,8 @@ fresh tree on any host with the pinned toolchain.
 
 The series holds layer 1 ([layers.md](layers.md)): two mainline no-MMU fixes (01-02), a mainline fix to the XIP
 kernel's `_etext` (03), the RP2350 SoC core (04) and its USB device controller, the console (05); then the v7-M
-faults (06), a backported no-MMU procfs fix (07) and the Fruit Jam's SD card slot (08). Each identity names the layers it is built on
+faults (06), a backported no-MMU procfs fix (07), the Fruit Jam's SD card slot (08) and its ESP32-C6 as `wlan0` (09).
+Each identity names the layers it is built on
 (`upto`; absent, the whole series), and `build` refuses a tree of other layers:
 
 | Identity | Layers | What |

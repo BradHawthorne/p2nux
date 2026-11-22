@@ -1,7 +1,17 @@
 # Security policy
 
-p2nux is in development, and nothing in this repository yet produces a system to run. This page will say what is
-deliberate in development and production builds once they exist here.
+p2nux is in development, and no release has been made. The kernel has two builds ([docs/kernel.md](docs/kernel.md)):
+production, the hardened one and the only kind released, and development (`CONFIG_FRUITJAM_DEV`), open and
+instrumented for a developer's bench.
+
+Deliberate in a development build, and not a vulnerability there: a host on the USB-C port can restart the board
+into the boot ROM's BOOTSEL with a 1200-baud touch, and so reflash it; `reboot bootsel` does the same; `/proc/fjudc`
+changes how the USB controller re-arms; and the debugger can still reconfigure access control. A production build
+has none of these.
+
+Deliberate in both builds today: init starts a root shell, with no login, on the USB serial console (`/dev/ttyGS0`,
+[userspace/README.md](userspace/README.md)). The console over USB-C is for development; a release will not depend
+on it.
 
 ## Reporting
 

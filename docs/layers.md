@@ -139,9 +139,9 @@ them: the 7.3.1 layer-1 Image of 2026-11-02 already had `_etext` past `.rodata`.
 4. **Licence and provenance.** Our own patch to GPL-2.0 Linux: one moved line and a comment, in the form
    `vmlinux.lds.S` already uses. ip-check passes.
 5. **Open.**
-   - The board has not yet run an Image with 03: `ls /dev` and `ls /proc` on `5efdb856` and `eda02297` settle it.
-   - The upstream changelog's RP2350 sentence waits on that run, and its `Fixes:` id is to be checked against
-     mainline's full history.
+   - The upstream changelog's RP2350 sentence is to be written from the board's runs with 03: `5efdb856` listed
+     `/dev` and `/proc` in full on 2026-11-12 (Layer 1, above), and `rp2350-faults` `994a2f88` on 2026-11-21. Its
+     `Fixes:` id is to be checked against mainline's full history.
 
 ## Layer 06: ARMv7-M and ARMv8-M Mainline faults
 
@@ -194,7 +194,8 @@ and Cortex-M33 (mps2-an505, with the stack limit). The pc and lr line was added 
 QEMU only: on mps2-an505, LKDTM `EXHAUST_STACK` printed `kernel stack overflow at pc recursive_loop+0x5/0x74 lr
 recursive_loop+0x64/0x74` before the panic. The identity's Image with it was `4f7015e0`, 1,764,412 bytes, built byte
 for byte from a fresh tree; with layer 03 it is `eda02297`, the same size, built byte for byte from a fresh tree on
-2026-11-12. The board has run neither. The user rows' "before" is mainline's `__invalid_entry`; the
+2026-11-12. The board has run neither with the probes; the identity's 7.3.5 Image, `994a2f88`, booted it on
+2026-11-21 (Layer 1, above). The user rows' "before" is mainline's `__invalid_entry`; the
 overflow rows' "before" is QEMU's (`Lockup: can't escalate 3 to HardFault`), not measured on the board.
 
 The adversarial review of the first form (2026-11-11) found what this table now covers: the fatal path ran in the
@@ -286,7 +287,7 @@ against a card model under ASan and UBSan, and its PIO programs run cycle by cyc
 ### The checklist
 
 1. **Layer.** A board driver, after the SoC and its console; nothing beneath it depends on it, and it builds only
-   with `FRUITJAM_SD`, which no other identity sets.
+   with `FRUITJAM_SD`, which `rp2350-sd` sets, and the identities built on it (`rp2350-wifi`, `rp2350-wifi-dev`).
 2. **Shared kernel files.** `drivers/block/Kconfig` and `drivers/block/Makefile`, one line each; the rest is owned
    files.
 3. **Existing upstream code first.** Open: the driver does not use the MMC core. Upstream, this slot is an MMC host
@@ -363,7 +364,7 @@ pings in 10 minutes, all answered (the router 19 ms on average, one.one.one.one 
 ### The checklist
 
 1. **Layer.** A board driver, after the SD card; nothing depends on it, and it builds only with `FRUITJAM_C6`,
-   which only `rp2350-wifi` sets.
+   which `rp2350-wifi` and its development build `rp2350-wifi-dev` set.
 2. **Shared kernel files.** `drivers/net/Kconfig` (its Kconfig sourced before `if NETDEVICES`, so the driver needs
    `NET` alone) and `drivers/net/Makefile`, one line each; the rest is owned files.
 3. **Existing upstream code first.** Open: no cfg80211. The C6 runs the station in its own firmware, as a FullMAC
@@ -389,8 +390,8 @@ pings in 10 minutes, all answered (the router 19 ms on average, one.one.one.one 
 12. **Open.**
     - `wlan0` counts received frames it has no protocol for as drops (713 of 5,004 in the 10-minute soak): no
       IPv6 is built, and a home network sends it. Not yet confirmed frame by frame.
-    - The user programs: `wifi`, `netup` and `ping` are not in this repository's userland yet, which links no
-      libc; nor is the way a user's credentials reach `/etc/wifi/psk`.
+    - The way a user's credentials reach `/etc/wifi/psk`. The user programs, `wifi`, `netup` and `ping`, are in this
+      repository's userland, with no C library (2026-11-22; [userspace/README.md](../userspace/README.md)).
     - The C6's reset is not driven: a C6 that has stopped answering needs the board power-cycled.
     - Single instance. The link's rate under this driver is not measured: the development kernel carried TCP at
       0.18-0.24 MB/s each way with c6-nic's release build (2026-11-21), half its figure a month before, and that

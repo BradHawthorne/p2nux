@@ -2,7 +2,9 @@
 
 The kernel and the userland are built with an FDPIC cross toolchain for `arm-uclinuxfdpiceabi`: GCC 16.1.0
 (C only), binutils 2.46.0, the Linux 7.0 UAPI headers and uClibc-ng 1.0.57. FDPIC lets programs share their read-only
-code without an MMU, each with its own data.
+code without an MMU, each with its own data. The toolchain is built with uClibc-ng, but no program of the userland
+links it: every one starts on the board's own startup, and `/init` is built on the board's own C library
+([../userspace/README.md](../userspace/README.md)).
 
 ## Build it
 
@@ -44,7 +46,8 @@ project was first developed with. It keeps building the same code:
   Arm code on Thumb-only cores", 2024). cortexm-linux reverts it, with its hunks rebased onto 2.46; upstream's own
   patch no longer reverses there.
 - **The loader patches.** They change uClibc-ng's FDPIC dynamic loader, and with it headers that libc's static
-  start-up code includes. A toolchain built without them links every static program with 40 bytes less `.bss`.
+  start-up code includes. A toolchain built without them links every static program on uClibc-ng with 40 bytes less
+  `.bss`; the userland links none, so they are kept to build the same toolchain.
 
 When this recipe was written (2026-11-01) its toolchain was measured against cortexm-linux's own, building the same
 kernel and userland: the outputs were identical byte for byte. That comparison is not reproducible from this

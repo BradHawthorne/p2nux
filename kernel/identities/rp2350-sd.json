@@ -1,5 +1,5 @@
 {
-  "_doc": "The whole series, 01-08, with the Fruit Jam's SD card slot (layer 08): rp2350-layer1's config plus CONFIG_FRUITJAM_SD=y, which olddefconfig changes in nothing else. The block layer, the MBR partition table and ext4 serving ext2 (EXT4_USE_FOR_EXT2) are already in rp2350-layer1's config, so the userland's init can fsck and mount /dev/fjsd1 on /mnt. Networking stays off. On 7.3.5 (2026-11-21) it builds byte for byte from a fresh tree, 7db70773, 1,807,152 bytes, 0 warnings; this Image has not run on the board.",
+  "_doc": "The whole series, 01-08, with the Fruit Jam's SD card slot (layer 08): rp2350-layer1's config plus CONFIG_FRUITJAM_SD=y, which olddefconfig changes in nothing else. The block layer, the MBR partition table and ext4 serving ext2 (EXT4_USE_FOR_EXT2) are already in rp2350-layer1's config, so the userland's init can fsck and mount /dev/fjsd1 on /mnt. Networking stays off. On 7.3.5 (2026-11-21) it builds byte for byte from a fresh tree, 7db70773, 1,807,152 bytes, 0 warnings. That Image ran on the Fruit Jam the same day, with the boot stub and this repository's userland: a 31 GB card trained to 46 MHz, its ext2 partition checked and mounted at boot, a 256 KiB write read back identical after a remount, no warning, error or BUG.",
   "upto": "08-fruitjam-sd",
   "config": "kernel/identities/rp2350-sd.config",
   "kbuild": {
