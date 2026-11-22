@@ -5,15 +5,15 @@
 
     python3 userspace/fdpic/check.py --stack 8192 init [--stack 4096 head ...]
 
-The form is what Linux's binfmt_elf_fdpic takes and uClibc's static startup can finish without a loader: ELF32
+The form is what Linux's binfmt_elf_fdpic takes and the board's static startup can finish without a loader: ELF32
 little-endian with the ARM FDPIC OS ABI (65, which elf_check_fdpic() requires), an ET_EXEC for ARM (a PIE would need
 dynamic relocations the static startup does not apply), EABI version 5 without the hard-float ABI, a Thumb entry
 inside an executable load segment, no PT_INTERP and no PT_DYNAMIC, a GNU_STACK that is not executable and asks for
 exactly the stack the build gave (-z stack-size), and no runtime relocation section.
 
-The fixups are the startup's: start.S and fixup.h (and uClibc's crtreloc.c, for init) rewrite each word that .rofixup
+The fixups are the startup's: start.S and fixup.h rewrite, in every program, each word that .rofixup
 names, at every exec, and the list ends with the GOT's address; a program with no pointer has neither list nor GOT. Each target must be an initialized word of a load segment, each nonzero value must point into
-the program's own segments (one past the last segment's end is allowed, as uClibc allows it), no word may be named
+the program's own segments (one past the last segment's end is allowed; fixup.h takes one past any), no word may be named
 twice, and every nonzero GOT word must be named. A fixup may never land in a read-only segment: a no-MMU kernel
 maps a program's read-only segment once and shares it with every process that runs it (binfmt_elf_fdpic.c maps it
 MAP_PRIVATE from the file, and nommu.c shares such a mapping when nothing writes it), so a second exec would see the
@@ -92,7 +92,7 @@ def sections(data, shoff, shsize, shnum, shstrndx):
 
 
 def static_fixups(data, loads, shoff, shsize, shnum, shstrndx):
-    """The .rofixup contract uClibc's ARM crtreloc.c reads."""
+    """The .rofixup contract fixup.h reads."""
     named = sections(data, shoff, shsize, shnum, shstrndx)
     if any(kind in (SHT_RELA, SHT_REL) and size for kind, _, _, size in named.values()):
         raise ValueError("a runtime relocation section: the static startup applies only .rofixup")

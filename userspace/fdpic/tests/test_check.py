@@ -2,12 +2,13 @@
 # Copyright (C) 2026 Brad Hawthorne
 """The FDPIC recipe and its gate, on programs the cross toolchain builds here.
 
-A program built by the recipe (flags.sh, startup.sh) passes check.py; the same program linked with GCC's default
-startup files is refused, since crtbeginT.o's registration puts fixups in the read-only text. A model of two no-MMU
-execs sharing that text (Exec below, written from uClibc's crtreloc.c rules) shows why: the recipe's program keeps
-every read-only byte across 21 execs, and the default one has its shared text rewritten by its first exec, which the
-second then reads as pointers that are no longer the file's. The gate also refuses a program whose writable segment
-is marked read-only, and a stack other than the one asked for.
+A program built by the recipe (flags.sh, the board's startup start.S and start.c, and its libc, ../libc) passes
+check.py; the same program linked with GCC's default startup files and the toolchain's own C library is refused,
+since crtbeginT.o's registration puts fixups in the read-only text. A model of two no-MMU execs sharing that text
+(Exec below, relocating as fixup.h does) shows why: the recipe's program keeps every read-only byte across 21 execs,
+and the default one has its shared text rewritten by its first exec, which the second then reads as pointers that
+are no longer the file's. The gate also refuses a program whose writable segment is marked read-only, and a stack
+other than the one asked for.
 """
 import importlib.util
 from pathlib import Path
@@ -26,9 +27,10 @@ check = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(check)
 
 PROGRAM = r'''
-#include <stdio.h>
-static const char *const names[] = {"one", "two", "three"};
-int main(int argc, char **argv) { (void)argv; printf("%s\n", names[argc % 3]); return 0; }
+#include <string.h>
+#include <unistd.h>
+static const char *const names[] = {"one\n", "two\n", "three\n"};
+int main(int argc, char **argv) { (void)argv; const char *s = names[argc % 3]; return write(1, s, strlen(s)) < 0; }
 '''
 
 
@@ -36,13 +38,18 @@ cross = paths.cross_prefix
 
 
 def build(d, recipe=True, stack=4096):
-    """the program, built and stripped as the board's are (or with GCC's own startup files): its bytes"""
+    """the program, built and stripped as the board's are (or with GCC's own startup files and the toolchain's C
+    library): its bytes"""
     src, out = Path(d) / "p.c", Path(d) / ("recipe" if recipe else "default")
     src.write_text(PROGRAM)
-    lines = [f"cross={cross()}", f". {HERE / 'flags.sh'}", f". {HERE / 'startup.sh'}"]
+    lines = [f"cross={cross()}", f". {HERE / 'flags.sh'}"]
     if recipe:
-        lines.append(f'"${{cross}}gcc" $fdpic_cflags $fdpic_ldflags -Wl,-z,stack-size={stack} -nostartfiles '
-                     f'"$fdpic_crt1" "$fdpic_crtreloc" "$fdpic_crti" {src} "$fdpic_crtn" -o {out}')
+        lines += [f"libc_dir={HERE.parent / 'libc'} libc_out={d}/libc",
+                  'OUT="$libc_out" sh "$libc_dir/build.sh"', '. "$libc_dir/flags.sh"',
+                  f'"${{cross}}gcc" $fdpic_cflags -c {HERE / "start.S"} -o {d}/start.o',
+                  f'"${{cross}}gcc" $fdpic_cflags -c {HERE / "start.c"} -o {d}/start_c.o',
+                  f'"${{cross}}gcc" $fdpic_cflags $libc_cflags $fdpic_ldflags -Wl,-z,stack-size={stack} -nostdlib '
+                  f'{d}/start.o {d}/start_c.o {src} "$libc_a" -lgcc -o {out}']
     else:
         lines.append(f'"${{cross}}gcc" $fdpic_cflags $fdpic_ldflags -Wl,-z,stack-size={stack} {src} -o {out}')
     lines.append(f'"${{cross}}strip" $fdpic_strip {out}')
@@ -51,10 +58,10 @@ def build(d, recipe=True, stack=4096):
 
 
 class Exec:
-    """A program's load segments placed as a no-MMU kernel places them, and relocated as uClibc's crtreloc does: each
-    .rofixup target holds a pointer into the file's segments, rewritten to the same place in the process's copy (an
-    address in none of them becomes -1). A read-only segment is placed once and shared: a later exec gets the first
-    exec's bytes, as binfmt_elf_fdpic and nommu.c give it."""
+    """A program's load segments placed as a no-MMU kernel places them, and relocated as fixup.h relocates: each
+    .rofixup target holds a pointer into the file's segments, rewritten to the same place in the process's copy (one
+    past a segment's end is that segment's; an address in none of them is left as it is). A read-only segment is
+    placed once and shared: a later exec gets the first exec's bytes, as binfmt_elf_fdpic and nommu.c give it."""
 
     def __init__(self, data):
         self.data = data
@@ -77,9 +84,11 @@ class Exec:
 
     def locate(self, pointer):
         for i, p in enumerate(self.loads):
-            delta = pointer - p[2]
-            if 0 <= delta < p[5] or (i == len(self.loads) - 1 and delta == p[5]):
-                return i, delta
+            if 0 <= pointer - p[2] < p[5]:
+                return i, pointer - p[2]
+        for i, p in enumerate(self.loads):
+            if pointer - p[2] == p[5]:
+                return i, p[5]
         return None
 
     def relocate(self, mapping):
@@ -89,10 +98,13 @@ class Exec:
             i, at = self.locate(target)
             content = mapping[i][1]
             pointed = self.locate(struct.unpack_from("<I", content, at)[0])
-            # uClibc maps a null weak descriptor's slot to -1 too: only a pointer nonzero in the file counts
-            if pointed is None and struct.unpack_from("<I", self.data, self.loads[i][1] + at)[0]:
-                invalid += 1
-            struct.pack_into("<I", content, at, 0xFFFFFFFF if pointed is None else mapping[pointed[0]][0] + pointed[1])
+            # a null (an unused weak function's slot) is in no segment and stays null: only a pointer nonzero in the
+            # file counts, one that the first exec turned into its own process's address
+            if pointed is None:
+                if struct.unpack_from("<I", self.data, self.loads[i][1] + at)[0]:
+                    invalid += 1
+                continue
+            struct.pack_into("<I", content, at, mapping[pointed[0]][0] + pointed[1])
         return invalid
 
     def shared_bytes_changed(self, mapping):

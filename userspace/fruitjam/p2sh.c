@@ -40,8 +40,8 @@ static int tty_fd;              /* the terminal, for job control: fd 0 may be re
 static int collect(pid_t pid);
 /*
  * The shell's variables are its environment, kept in one block of its own. libc's setenv makes a new "name=value" at
- * every assignment and frees none - a caller may still hold the old one - and uClibc's malloc (malloc-simple, the
- * no-MMU configuration's) gives each its own page: a loop's assignment cost a page an iteration, and a few hundred
+ * every assignment and frees none - a caller may still hold the old one - and a no-MMU malloc (../libc/malloc.c, as
+ * the C library before it) gives each its own page: a loop's assignment cost a page an iteration, and a few hundred
  * ran the board out of memory. Here a value that fits replaces the old one where it stands, and any other goes after the last string;
  * when the block is full it is made again with only the live strings, at twice the size if they need it. environ
  * is the block's list from the first assignment, so a child still inherits every variable. The block is taken at

@@ -39,6 +39,7 @@ def py(*args):
 # name, command (run from the repository's root), what the host needs
 SUITES = [
     ("tools", py("-m", "unittest", "discover", "-s", "tools/tests"), ()),
+    ("userspace/libc", py("-m", "unittest", "discover", "-s", "userspace/libc/tests"), ("posix", "gcc")),
     ("userspace/fdpic", py("-m", "unittest", "discover", "-s", "userspace/fdpic/tests"), ("posix", "cross")),
     ("userspace/fruitjam", py("-m", "unittest", "discover", "-s", "userspace/fruitjam/tests"), ("posix", "gcc")),
     ("userspace/shell-apps", py("-m", "unittest", "discover", "-s", "userspace/shell-apps/tests"), ("posix", "gcc")),

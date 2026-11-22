@@ -126,10 +126,10 @@ its file type, and GPL-2.0-only everywhere else; the BSD-2-Clause and MIT texts 
 DTS here is still GPL-2.0-only: it is relicensed with the SoC series.
 
 The kernel's xipImage is Linux and the layers, GPL-2.0; Arm's kernel links no compiler runtime (it has its own,
-`arch/arm/lib`). Two pieces still to come carry other licences, each to be settled in its own step:
+`arch/arm/lib`). The user programs link no other C library: every one starts on this repository's startup
+(`userspace/fdpic`), `/init` is built on this repository's C library (`userspace/libc`), and libgcc (GPL-3.0 with the
+GCC Runtime Library Exception) supplies only what the compiler calls; the toolchain's uClibc-ng is built with it and
+links no program of the userland. One piece still to come carries other licences, to be settled in its own step:
 
 - **The boot stub**, built on the pico-sdk. Of its 62,855 bytes of code and data, 23,250 are ours; the rest are the
   pico-sdk (BSD-3-Clause; its `printf` is MIT), TinyUSB (MIT), newlib and libgcc.
-- **User programs.** The shell apps link no C library: their startup is this repository's (`userspace/fdpic`), and
-  libgcc (GPL-3.0 with the GCC Runtime Library Exception) supplies only what the compiler calls. init is still
-  linked with uClibc-ng (LGPL-2.1) and libgcc, until it moves to the same startup.

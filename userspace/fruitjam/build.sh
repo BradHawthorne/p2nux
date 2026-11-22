@@ -13,18 +13,23 @@ out=${OUT:?set OUT to a build directory outside the repository}
 command -v "${cross}gcc" >/dev/null 2>&1 ||
     { echo "no FDPIC cross compiler at ${cross}gcc (toolchain/build.sh)" >&2; exit 2; }
 . "$here/../fdpic/flags.sh"
-. "$here/../fdpic/startup.sh"
 mkdir -p "$out"
 out=$(CDPATH= cd -- "$out" && pwd)
+# the board's own libc and startup (../libc, ../fdpic): no other C library is linked or its headers seen
+libc_dir=$(CDPATH= cd -- "$here/../libc" && pwd) libc_out=$out/libc
+OUT="$libc_out" sh "$libc_dir/build.sh"
+. "$libc_dir/flags.sh"
+"${cross}gcc" $fdpic_cflags -c "$here/../fdpic/start.S" -o "$out/start.o"
+"${cross}gcc" $fdpic_cflags -c "$here/../fdpic/start.c" -o "$out/start_c.o"
 # The card's wait (p2sh.c, P2SH_CARD_TRIES): 50 tries unless the build says otherwise
 card=${P2SH_CARD_TRIES:+-DP2SH_CARD_TRIES=$P2SH_CARD_TRIES}
 # Project paths have no whitespace. The build directory is the working directory, so the .ci files gcc writes beside
 # the output are named for it alone; -ffile-prefix-map keeps the checkout's path out of the program.
 cd "$out"
 # shellcheck disable=SC2086 # the flag lists are word lists by design
-"${cross}gcc" $fdpic_cflags $card -fstack-usage -fcallgraph-info=su -ffile-prefix-map="$here"=. \
+"${cross}gcc" $fdpic_cflags $libc_cflags $card -fstack-usage -fcallgraph-info=su -ffile-prefix-map="$here"=. \
     $fdpic_ldflags -Wl,-z,stack-size=8192 -Wl,-Map,"$out/init.map" \
-    -nostartfiles "$fdpic_crt1" "$fdpic_crtreloc" "$fdpic_crti" "$here/p2sh.c" "$here/parser.c" "$fdpic_crtn" \
+    -nostdlib "$out/start.o" "$out/start_c.o" "$here/p2sh.c" "$here/parser.c" "$libc_a" -lgcc \
     -o "$out/init"
 # Every shell and applet runs on those 8 KiB. The deepest path the call graph allows stays under 6 KiB: the rest holds
 # the argument and environment block and a signal frame. Each --bound is a recursion the code caps: P2SH_NEST compound

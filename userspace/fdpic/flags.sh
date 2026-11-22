@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # Copyright (C) 2026 Brad Hawthorne
 # The flags every FDPIC program for the board is built with: one owner for every build script. Source it once
-# cross is set, then startup.sh, and link each program the one way:
+# cross is set, and link each program the one way, on the board's startup (start.S, start.c) and, for a program on
+# the C library's interfaces, the board's libc (../libc/flags.sh: $libc_cflags, $libc_a):
 #     "${cross}gcc" $fdpic_cflags [its own] $fdpic_ldflags -Wl,-z,stack-size=N \
-#         -nostartfiles "$fdpic_crt1" "$fdpic_crtreloc" "$fdpic_crti" SOURCES "$fdpic_crtn" -o PROGRAM
+#         -nostdlib start.o start_c.o SOURCES [$libc_a] -lgcc -o PROGRAM
 #     "${cross}strip" $fdpic_strip PROGRAM
 #     python3 userspace/fdpic/check.py --stack N PROGRAM
 # C11 at -Os, every warning an error; the Cortex-M33 in Thumb with soft float, FDPIC, static; each function and object

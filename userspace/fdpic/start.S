@@ -6,7 +6,7 @@
  * At entry (Linux's binfmt_elf_fdpic and ELF_FDPIC_PLAT_INIT): sp points at argc, then argv's pointers and a null,
  * envp's and a null, then the auxiliary vector; r7 holds the program's loadmap; r8 (an interpreter's loadmap) and
  * r9 (PT_DYNAMIC) are 0 for a static program. The program is relocated (start.c, fixup.h), r9 takes the GOT, and
- * main(argc, argv, envp) runs on an 8-byte aligned stack; its return is the exit status (p2_exit).
+ * p2_start_main (start.c) runs main(argc, argv, envp) on an 8-byte aligned stack; its return is the exit status.
  *
  * .rofixup is in the read-only segment with this code, so its bounds are found from the pc: no fixup names them.
  * The kernel clears the bss itself.
@@ -32,8 +32,7 @@ _start:
 	adds	r1, r4, #4		@ argv
 	add	r2, r1, r0, lsl #2
 	adds	r2, #4			@ envp, past argv's null
-	bl	main
-	bl	p2_exit
+	bl	p2_start_main		@ environ, then main, then its exit
 	.align	2
 .Llist:	.word	__ROFIXUP_LIST__ - (.Lp1 + 4)
 .Lend:	.word	__ROFIXUP_END__ - (.Lp2 + 4)
