@@ -95,8 +95,8 @@ The kernel does not rely on these; the stub sets them for their own sake:
 - **CPACR.CP7**, the redundancy coprocessor, stays as the ROM leaves it. The ROM's reboot works with it so: step 2's
   first light, run from SRAM, rebooted to BOOTSEL and to flash through it (2026-11-02). From flash, step 3 checks.
   Layer 1 calls none of the ROM's functions: MACH/rp2350.c calls the ROM's reboot only under
-  `CONFIG_FRUITJAM_DEV`, which no layer-1 Kconfig defines, so layer 1's `reboot bootsel` is a plain watchdog
-  restart, as `reboot` is.
+  `CONFIG_FRUITJAM_DEV`, which the production identities leave off, so their `reboot bootsel` is a plain watchdog
+  restart, as `reboot` is; in `rp2350-wifi-dev` it is the ROM's BOOTSEL reboot (1 s to BOOTSEL, 2026-11-22).
 - **CONTROL.FPCA = 0, FPCCR.LSPACT = 0**: the owned stub uses no FP. FPCA set makes the boot SVC stack an extended
   frame; layer 04 sets FType in `exc_ret` (`proc-v7m.S:141-147`), so the kernel returns through basic frames either
   way, and `msr control` then clears FPCA (`proc-v7m.S:154`). LSPACT set means a lazy FP save is pending into a frame
@@ -247,7 +247,8 @@ Values the datasheet does not give stay out of the header, in the code that uses
 
 - the boot ROM's lookup flag for Secure Arm code, RT_FLAG_FUNC_ARM_SEC (0x0004). The datasheet names it in its
   example (5.4.1) but gives no value. MACH/rp2350.c passes the same value in its `reboot bootsel`, which only a
-  `CONFIG_FRUITJAM_DEV` build compiles. Layer 1 defines no such option, so its `reboot bootsel` is a plain restart.
+  `CONFIG_FRUITJAM_DEV` build compiles. The production identities leave it off, so their `reboot bootsel` is a plain
+  restart.
   Step 2's first light found the ROM's reboot with it, and the reboot ran (2026-11-02);
 - the Armv8-M architecture's own facts (exception numbers, VTOR's alignment): the Armv8-M Architecture Reference
   Manual;

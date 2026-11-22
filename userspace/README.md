@@ -34,8 +34,8 @@ shell on the USB serial console, `/dev/ttyGS0`. The shell waits for a key (Enter
 late still sees `/etc/issue` and the `p2sh ready` line, and init starts another when it ends. `reboot`, `halt` and
 `shutdown` ask init, which stops every session, syncs, remounts each block device read-only and restarts or halts;
 `reboot bootsel` asks the kernel for the boot ROM's USB mode, for flashing; this repository's kernel compiles that
-restart only in a `CONFIG_FRUITJAM_DEV` build, which no layer defines yet ([docs/layers.md](../docs/layers.md), item
-7), so here it restarts as `reboot` does.
+restart only in a `CONFIG_FRUITJAM_DEV` build, the development identity `rp2350-wifi-dev`
+([docs/layers.md](../docs/layers.md), item 7). A production build, the only kind released, restarts as `reboot` does.
 
 Every command in `/bin` but the shell apps is a link to `/init`, which runs the command its name says. The SD card
 (`/dev/fjsd1`, ext2; the kernel's driver is layer 08) is checked with `fsck.ext2` and mounted at `/mnt`: init waits up

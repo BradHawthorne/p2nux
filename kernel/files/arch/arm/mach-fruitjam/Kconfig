@@ -18,3 +18,20 @@ config SOC_RP2350
 	  ARMv8-M Mainline, with the stack limit registers and a PMSAv8 MPU.
 	  Its TIMER0 keeps the kernel's time (timer-rp2350.c, declared
 	  through the OF timer framework).
+
+config FRUITJAM_DEV
+	bool "Fruit Jam development build: open and instrumented"
+	depends on ARCH_FRUITJAM
+	default n
+	help
+	  The development build, for working on the board from a host. It
+	  adds what a production build leaves out: `reboot bootsel` restarts
+	  into the boot ROM's USB BOOTSEL, and `reboot hang` spins so the
+	  watchdog path can be tested; a host that sets the USB-CDC console's
+	  line coding to 1200 baud asks for that BOOTSEL restart, so a host
+	  can reflash the board without a button; /proc/fjudc switches how
+	  the UDC re-arms its double buffers; and ACCESSCTRL is locked with
+	  the debugger's bit left open, so a debugger can still reconfigure
+	  access.
+	  Releases are production builds, with this off. Say N unless this
+	  board is on a developer's bench.

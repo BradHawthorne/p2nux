@@ -1,0 +1,14 @@
+{
+  "_doc": "The development build of rp2350-wifi: the whole series, 01-09, with rp2350-wifi's config plus CONFIG_FRUITJAM_DEV=y, which olddefconfig changes in nothing else. Open and instrumented for a developer's bench (the BOOTSEL restart, the 1200-baud touch, /proc/fjudc, the debugger's access left open); never a release, which is rp2350-wifi. On 7.3.5 (2026-11-22) it builds byte for byte from two fresh trees, 2a73a72e, 2,408,724 bytes (4,176 more than rp2350-wifi), with rp2350-wifi's 23 warnings. That Image ran on the Fruit Jam the same day: no warning, error or BUG in the boot log; ACCESSCTRL's lock 0x7 (the debugger's bit open); /proc/fjudc switched to word32 and back; a join, a lease, 20 of 20 pings to the router and 4 of 4 to a name; `reboot bootsel` reached BOOTSEL in 1 s, and in a second boot a host's 1200-baud touch reached it in 1.3 s.",
+  "upto": "09-fruitjam-c6",
+  "config": "kernel/identities/rp2350-wifi-dev.config",
+  "kbuild": {
+    "KBUILD_BUILD_TIMESTAMP": "p2nux profile build",
+    "KBUILD_BUILD_VERSION": "1",
+    "KBUILD_BUILD_USER": "p2nux",
+    "KBUILD_BUILD_HOST": "fruitjam"
+  },
+  "expect": {
+    "image_sha256": "2a73a72e658474f41b75df42d969991d210f367559c42a5882511de1ec57593a"
+  }
+}

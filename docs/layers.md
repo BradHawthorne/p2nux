@@ -58,8 +58,9 @@ error or BUG.
 6. **Instruments.** Open: the UDC's development build has a `/proc/fjudc` control (the re-arm switch), to move to
    debugfs.
 7. **Profiles and lab code.** Open: `rp2350.c` and the UDC have `CONFIG_FRUITJAM_DEV` paths (the BOOTSEL restart,
-   the 1200-baud touch, the re-arm switch). The symbol is not defined in layer 1, so they are compiled out here. They
-   stay out of the upstream copy, and whether a "reboot to the boot ROM" belongs in layer 1 is a question for the RFC.
+   the 1200-baud touch, the re-arm switch, the debugger's access left open). The option is the machine's (default n,
+   since 2026-11-22): the production identities leave it off and are the only builds released, and `rp2350-wifi-dev`
+   turns it on for a developer's bench. Its paths stay out of the upstream copy, and whether a "reboot to the boot ROM" belongs in layer 1 is a question for the RFC.
    A layer-1 image reaches BOOTSEL without a button another way: a panic stops the watchdog being fed, and the
    development boot stub turns the watchdog reset into BOOTSEL (30.6 s, measured on 2026-11-02).
 8. **Names.** Open: the machine is `mach-fruitjam` and `ARCH_FRUITJAM` today; upstream it is `ARCH_RP2350`, with
