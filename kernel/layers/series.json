@@ -11,8 +11,8 @@
     {
       "name": "02-nommu-rlimit-as",
       "group": "mainline fix",
-      "what": "NOMMU total_vm counted exactly, and RLIMIT_AS checked in mmap and mremap",
-      "upstream": "a feature, to linux-mm",
+      "what": "NOMMU mmap: a range is never mapped twice in one mm's maple tree (a VMA leak), a second private mapping in one mm is a copy no other mapping shares, two regions may start at the same address (an unprivileged BUG() in add_nommu_region()), total_vm counts the mm's VMAs exactly, and RLIMIT_AS is enforced",
+      "upstream": "a series of four, to linux-mm, after the mremap fix (layer 01); the first two cc stable",
       "owned": []
     },
     {

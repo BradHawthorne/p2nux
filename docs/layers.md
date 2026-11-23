@@ -25,10 +25,19 @@ run on the board. The whole series' Image on 7.3.5, `rp2350-faults` `994a2f88`, 
 the lab bench's boot stub and userland: `/dev` and `/proc` listed in full twice, and the boot log has no warning,
 error or BUG.
 
+On 2026-11-22 layer 02 became the four-patch series for linux-mm, as revised after two adversarial reviews: a range
+is never mapped twice in one mm, and the copy a second private mapping gets is shared by no other mapping. Each
+identity's Image then built byte for byte from two fresh trees: `rp2350-layer1` `69829366`, `rp2350-faults`
+`fb88aed0`, `rp2350-sd` `ab74b51a`, `rp2350-wifi` `4c92f6d8`, `rp2350-wifi-dev` `edd262d1`. The production Image,
+`rp2350-wifi` `4c92f6d8`, then ran on the board against `3d35f7d3` the same day: the shell suite passes on both, the
+same apart from PIDs and free memory, and the mm tests that stop the old Image (two regions at one start, one range
+mapped twice) pass on the new one with nothing left after exit. The board runs this document cites by hash were made
+with the Images named there.
+
 | Layer | What | Upstream as |
 | --- | --- | --- |
 | 01-nommu-mremap-vma-tree | `do_mremap()` on no-MMU changes `vm_end` without updating the VMA tree: a use-after-free reachable from user space, present in mainline since v6.1; the stale range is public on linux-mm since July 2026 | a fix to linux-mm, cc stable |
-| 02-nommu-rlimit-as | no-MMU counts `total_vm` exactly and checks `RLIMIT_AS` in mmap and mremap | a feature, to linux-mm |
+| 02-nommu-rlimit-as | no-MMU mmap: one range never mapped twice in an mm, a second private mapping is an unshared copy, two regions may share a start (an unprivileged `BUG()`), `total_vm` exact, `RLIMIT_AS` enforced | a series of four, to linux-mm, after 01; the first two cc stable |
 | 03-arm-xip-etext | an XIP kernel ends `_etext` with the text, as `vmlinux.lds.S` does, so hardened usercopy no longer takes the read-only data for kernel text | a fix, to linux-arm-kernel (RMK), cc stable |
 | 04-rp2350-soc | the SoC on v7-M: Kconfig, the machine, TIMER0, the NVIC's priority bits, the Armv8-M stack limit, atomics without the exclusive monitor | the platform series |
 | 05-rp2350-udc | the RP2350 USB device controller in the gadget framework; with `g_serial` it is the console, since the bench has no UART link | the platform series, its console patch |

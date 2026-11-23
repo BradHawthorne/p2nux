@@ -1,17 +1,54 @@
 diff --git a/mm/nommu.c b/mm/nommu.c
-index 2c8a5bc2a7878ace3277a58ae6f58d72cad0853b..56d2fc31ef3874f96a1f265268427cae291699b3 100644
+index 2c8a5bc2a7878ace3277a58ae6f58d72cad0853b..00c871c946319527daf533983b2a36857de0b277 100644
 --- a/mm/nommu.c
 +++ b/mm/nommu.c
-@@ -591,6 +591,16 @@ static void cleanup_vma_from_mm(struct vm_area_struct *vma)
+@@ -480,14 +480,21 @@ static void add_nommu_region(struct vm_region *region)
+ 	while (*p) {
+ 		parent = *p;
+ 		pregion = rb_entry(parent, struct vm_region, vm_rb);
++		/*
++		 * Shared mappings of chardevs and memory-backed files may
++		 * overlap inexactly (see do_mmap()), even at the same start,
++		 * so order equal starts by address.
++		 */
+ 		if (region->vm_start < pregion->vm_start)
+ 			p = &(*p)->rb_left;
+ 		else if (region->vm_start > pregion->vm_start)
+ 			p = &(*p)->rb_right;
+-		else if (pregion == region)
+-			return;
++		else if (region < pregion)
++			p = &(*p)->rb_left;
++		else if (region > pregion)
++			p = &(*p)->rb_right;
+ 		else
+-			BUG();
++			return;
+ 	}
+ 
+ 	rb_link_node(&region->vm_rb, parent, p);
+@@ -591,6 +598,28 @@ static void cleanup_vma_from_mm(struct vm_area_struct *vma)
  	}
  }
  
 +/*
-+ * RLIMIT_AS: the pages a process may have mapped. mm->total_vm counts every
-+ * VMA's pages, shared ones included, as the vsize in /proc/<pid>/stat does,
-+ * so the limit means here what it means with an MMU.
++ * Keep mm->total_vm the pages of the mm's VMAs, as vm_stat_account() does with
++ * an MMU, and raise the high-water mark before it falls.
 + */
-+static bool nommu_may_expand(struct mm_struct *mm, unsigned long npages)
++static void nommu_account_vm(struct mm_struct *mm, long npages)
++{
++	if (npages < 0)
++		update_hiwater_vm(mm);
++	WRITE_ONCE(mm->total_vm, READ_ONCE(mm->total_vm) + npages);
++}
++
++/*
++ * Return true if the calling process may expand its vm space by npages.
++ * Only RLIMIT_AS is checked: without an MMU, mm->data_vm is not kept, so
++ * RLIMIT_DATA is not enforced.
++ */
++bool may_expand_vm(struct mm_struct *mm, const vma_flags_t *vma_flags,
++		   unsigned long npages)
 +{
 +	return mm->total_vm + npages <= rlimit(RLIMIT_AS) >> PAGE_SHIFT;
 +}
@@ -19,25 +56,69 @@ index 2c8a5bc2a7878ace3277a58ae6f58d72cad0853b..56d2fc31ef3874f96a1f265268427cae
  /*
   * delete a VMA from its owning mm_struct and address space
   */
-@@ -608,6 +618,7 @@ static int delete_vma_from_mm(struct vm_area_struct *vma)
+@@ -605,6 +634,7 @@ static int delete_vma_from_mm(struct vm_area_struct *vma)
+ 		return -ENOMEM;
+ 	}
+ 	cleanup_vma_from_mm(vma);
++	nommu_account_vm(vma->vm_mm, -(long)vma_pages(vma));
  
  	/* remove from the MM's tree and list */
  	vma_iter_clear(&vmi);
-+	vma->vm_mm->total_vm -= vma_pages(vma);
- 	return 0;
- }
- /*
-@@ -1043,6 +1054,9 @@ unsigned long do_mmap(struct file *file,
- 	addr = 0;
- 	len = PAGE_ALIGN(len);
- 
-+	if (!nommu_may_expand(current->mm, len >> PAGE_SHIFT))
-+		return -ENOMEM;
-+
- 	/* we've determined that we can make the mapping, now translate what we
+@@ -1047,6 +1077,10 @@ unsigned long do_mmap(struct file *file,
  	 * now know into VMA flags */
  	vm_flags |= determine_vm_flags(file, prot, flags, capabilities);
-@@ -1193,8 +1207,6 @@ unsigned long do_mmap(struct file *file,
+ 
++	vma_flags = legacy_to_vma_flags(vm_flags);
++	if (!may_expand_vm(current->mm, &vma_flags, len >> PAGE_SHIFT))
++		return -ENOMEM;
++
+ 
+ 	/* we're going to need to record the mapping */
+ 	region = kmem_cache_zalloc(vm_region_jar, GFP_KERNEL);
+@@ -1117,10 +1151,26 @@ unsigned long do_mmap(struct file *file,
+ 			}
+ 
+ 			/* we've found a region we can share */
+-			pregion->vm_usage++;
+-			vma->vm_region = pregion;
+ 			start = pregion->vm_start;
+ 			start += (pgoff - pregion->vm_pgoff) << PAGE_SHIFT;
++
++			/*
++			 * The mm's maple tree holds one VMA per address, so the
++			 * same mm cannot map the range twice. A private mapping
++			 * can be a copy instead, which only it uses: no other
++			 * mapping may share a snapshot of the file. A shared
++			 * mapping cannot be a copy.
++			 */
++			if (find_vma_intersection(current->mm, start, start + len)) {
++				if (vm_flags & VM_SHARED)
++					goto overlap_violation;
++				capabilities &= ~NOMMU_MAP_DIRECT;
++				vm_flags_clear(vma, VM_MAYOVERLAY);
++				break;
++			}
++
++			pregion->vm_usage++;
++			vma->vm_region = pregion;
+ 			vma->vm_start = start;
+ 			vma->vm_end = start + len;
+ 
+@@ -1164,6 +1214,13 @@ unsigned long do_mmap(struct file *file,
+ 					goto error_just_free;
+ 
+ 				capabilities &= ~NOMMU_MAP_DIRECT;
++			} else if (find_vma_intersection(current->mm, addr,
++							 addr + len)) {
++				/* as above: no second VMA over one address */
++				if (vm_flags & VM_SHARED)
++					goto overlap_violation;
++				capabilities &= ~NOMMU_MAP_DIRECT;
++				vm_flags_clear(vma, VM_MAYOVERLAY);
+ 			} else {
+ 				vma->vm_start = region->vm_start = addr;
+ 				vma->vm_end = region->vm_end = addr + len;
+@@ -1193,8 +1250,6 @@ unsigned long do_mmap(struct file *file,
  	/* okay... we have a mapping; now we have to register it */
  	result = vma->vm_start;
  
@@ -46,39 +127,112 @@ index 2c8a5bc2a7878ace3277a58ae6f58d72cad0853b..56d2fc31ef3874f96a1f265268427cae
  share:
  	BUG_ON(!vma->vm_region);
  	vma_iter_config(&vmi, vma->vm_start, vma->vm_end);
-@@ -1205,6 +1217,7 @@ share:
+@@ -1205,6 +1260,7 @@ share:
  
  	setup_vma_to_mm(vma, current->mm);
  	current->mm->map_count++;
-+	current->mm->total_vm += vma_pages(vma);
++	nommu_account_vm(current->mm, vma_pages(vma));
  	/* add the VMA to the tree */
  	vma_iter_store_new(&vmi, vma);
  
-@@ -1428,6 +1441,7 @@ static int vmi_shrink_vma(struct vma_iterator *vmi,
+@@ -1245,6 +1301,10 @@ sharing_violation:
+ 	ret = -EINVAL;
+ 	goto error_just_free;
+ 
++overlap_violation:
++	ret = -EINVAL;
++	goto error_just_free;
++
+ error_vma_iter_prealloc:
+ 	pr_warn("Allocation of vma iterator for process %d failed\n", current->pid);
+ 	show_mem();
+@@ -1428,6 +1488,7 @@ static int vmi_shrink_vma(struct vma_iterator *vmi,
  			return -ENOMEM;
  		vma->vm_start = to;
  	}
-+	vma->vm_mm->total_vm -= (to - from) >> PAGE_SHIFT;
++	nommu_account_vm(vma->vm_mm, -(long)((to - from) >> PAGE_SHIFT));
  
  	/* cut the backing region down to size */
  	region = vma->vm_region;
-@@ -1601,6 +1615,10 @@ static unsigned long do_mremap(unsigned long addr,
- 	if (new_len > vma->vm_region->vm_end - vma->vm_region->vm_start)
+@@ -1563,9 +1624,8 @@ void exit_mmap(struct mm_struct *mm)
+  * expand (or shrink) an existing mapping, potentially moving it at the same
+  * time (controlled by the MREMAP_MAYMOVE flag and available VM space)
+  *
+- * under NOMMU conditions, we only permit changing a mapping's size, and only
+- * as long as it stays within the region allocated by do_mmap_private() and the
+- * block is not shareable
++ * under NOMMU conditions, we only permit shrinking a mapping in place, and only
++ * if the block is not shareable
+  *
+  * MREMAP_FIXED is not supported under NOMMU conditions
+  */
+@@ -1574,7 +1634,6 @@ static unsigned long do_mremap(unsigned long addr,
+ 			unsigned long flags, unsigned long new_addr)
+ {
+ 	struct vm_area_struct *vma;
+-	unsigned long new_end;
+ 
+ 	/* insanity checks first */
+ 	old_len = PAGE_ALIGN(old_len);
+@@ -1598,39 +1657,26 @@ static unsigned long do_mremap(unsigned long addr,
+ 	if (is_nommu_shared_mapping(vma->vm_flags))
+ 		return (unsigned long) -EPERM;
+ 
+-	if (new_len > vma->vm_region->vm_end - vma->vm_region->vm_start)
++	/*
++	 * Shared and overlay mappings were refused above, so the region is a
++	 * private copy that this VMA owns alone, and it ends where the VMA
++	 * does: do_mmap_private() makes it so and a shrink keeps it so. There
++	 * is no room to grow in place.
++	 */
++	if (new_len > old_len)
  		return (unsigned long) -ENOMEM;
  
-+	if (new_len > old_len &&
-+	    !nommu_may_expand(current->mm, (new_len - old_len) >> PAGE_SHIFT))
-+		return (unsigned long) -ENOMEM;
-+
  	/*
- 	 * All checks complete - do it.  The maple tree must cover exactly the
- 	 * new extent: a range given up but left in the tree still maps to this
-@@ -1632,6 +1650,8 @@ static unsigned long do_mremap(unsigned long addr,
- 		vma->vm_end = new_end;
- 		vma_iter_store_overwrite(&vmi, vma);
+-	 * All checks complete - do it.  The maple tree must cover exactly the
+-	 * new extent: a range given up but left in the tree still maps to this
+-	 * VMA, and once the VMA is unmapped and freed, to freed memory.
++	 * All checks complete - do it.  Give the tail back as munmap() of it
++	 * would: clear it from the maple tree, trim the region and free its
++	 * pages, so that mm->total_vm and the memory held stay in step.
+ 	 */
+-	new_end = vma->vm_start + new_len;
+ 	if (new_len < old_len) {
+-		VMA_ITERATOR(vmi, vma->vm_mm, new_end);
+-
+-		if (vma_iter_clear_gfp(&vmi, new_end, vma->vm_end, GFP_KERNEL))
+-			return (unsigned long) -ENOMEM;
+-		vma->vm_end = new_end;
+-	} else if (new_len > old_len) {
+-		VMA_ITERATOR(vmi, vma->vm_mm, vma->vm_start);
++		VMA_ITERATOR(vmi, vma->vm_mm, vma->vm_start + new_len);
+ 
+-		/*
+-		 * Shared and overlay mappings were refused above, so the
+-		 * region is this VMA's alone and still holds its pages: the
+-		 * grow, bounded by the region's size, stays inside it. The
+-		 * range a shrink gave up may since have been mapped again,
+-		 * though: a direct mapping of device memory can take any
+-		 * address.
+-		 */
+-		if (find_vma_intersection(vma->vm_mm, vma->vm_end, new_end))
++		if (vmi_shrink_vma(&vmi, vma, vma->vm_start + new_len,
++				   vma->vm_end))
+ 			return (unsigned long) -ENOMEM;
+-		vma_iter_config(&vmi, vma->vm_start, new_end);
+-		if (vma_iter_prealloc(&vmi, vma))
+-			return (unsigned long) -ENOMEM;
+-		vma->vm_end = new_end;
+-		vma_iter_store_overwrite(&vmi, vma);
  	}
-+	current->mm->total_vm += new_len >> PAGE_SHIFT;
-+	current->mm->total_vm -= old_len >> PAGE_SHIFT;
  	return vma->vm_start;
  }
- 
+@@ -1958,6 +2004,8 @@ int dup_mmap(struct mm_struct *mm, struct mm_struct *oldmm)
+ {
+ 	mmap_assert_write_locked(oldmm);
+ 	dup_mm_exe_file(mm, oldmm);
++	/* no VMAs are copied, so none of oldmm's are counted */
++	mm->total_vm = 0;
+ 	mmap_write_unlock(oldmm);
+ 	return 0;
+ }
