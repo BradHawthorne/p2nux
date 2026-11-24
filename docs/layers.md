@@ -105,6 +105,11 @@ its clock and resets from the device tree, is measured on the board and replaces
   measured).
 - Probe and remove leave the controller powered and out of reset after a later failure.
 - `__attribute__((__noipa__))` is GCC-only.
+- A bulk-IN packet can reach the host a byte or two longer than it was armed: the length the controller hands back
+  is the OR of the new length and that buffer's previous one (18 bytes armed after 17, 19 handed back). It was seen
+  under real serial traffic at about one in 0.4 to 3 million short packets, and not in 2.6 million synthetic short
+  packets (2026-11-24), so it needs a load not yet identified. A fix that stores the length before setting
+  AVAILABLE, in two 32-bit stores, is written but not yet proven on the board.
 
 ## Layer 03: the XIP kernel's `_etext`
 
