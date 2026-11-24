@@ -1,7 +1,8 @@
 # Contributing
 
 p2nux is Linux for one board, the Adafruit Fruit Jam. Contributions are engineering: code, measurements and the
-evidence behind them. The working rules are in [AGENTS.md](AGENTS.md); read them first.
+evidence behind them. The working rules are in [AGENTS.md](AGENTS.md); read them first. The project is built
+with agentic AI and wants human review: see [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 
 ## Scope
 
