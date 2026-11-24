@@ -113,7 +113,7 @@ The kernel does not rely on these; the stub sets them for their own sake:
   core's own local monitor (3.7.4.4) serves PSRAM, and one core needs no more. Layer 04's Cortex-M33 setup
   (`__v7m_cm33_setup`, `proc-v7m.S`) clears the bit before the first atomic, so the kernel's atomics, bitops and
   cmpxchg are mainline's LDREX/STREX forms. Measured on the board, 1000 LDREX/STREX increments of a PSRAM word each,
-  in a program's static data, on its stack and on its heap: on 2026-11-11, with the bit at 1, none completed, and
+  in a program's static data, on its stack and on its heap: on 2026-11-12, with the bit at 1, none completed, and
   with the kernel's write of 0, all 1000 did; on 2026-11-24, `rp2350-wifi-dev` without that clear never reached its
   console (its log buffer empty when the stub's watchdog reset it), and with it all 1000 completed in each, three
   runs, with no BUG, Oops or WARNING in its log.

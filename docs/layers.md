@@ -49,8 +49,8 @@ with the Images named there.
 2. **Shared kernel files.** 03 changes `arch/arm/kernel/vmlinux-xip.lds.S` (its own section, below). 04 changes `arch/arm/Kconfig` and `Makefile`, `asm/v7m.h`,
    `entry-v7m.S`, `irq.c`, `call_with_stack.S`, `mm/nommu.c`, `proc-v7m.S`, `irq-nvic.c` and the clocksource
    Makefile. Each is one of:
-   - the Armv8-M Mainline stack limit (MSPLIM and PSPLIM) in the entry code, the IRQ stack and `call_with_stack`: a
-     feature of every v8-M Mainline core, offered as generic;
+   - the Armv8-M Mainline main stack limit (MSPLIM; no layer sets PSPLIM) in the entry code, the IRQ stack and
+     `call_with_stack`: a feature of every v8-M Mainline core, offered as generic;
    - the NVIC's priority bits and `proc-v7m.S` setup: only what v7-M does not already do for v8-M. The setup
      includes the Cortex-M33's own entry, which clears ACTLR.EXTEXCLALL before the first atomic: a pico-sdk loader
      leaves it set, and then every LDREX/STREX loop in PSRAM runs forever (the boot contract, [boot.md](boot.md)).
