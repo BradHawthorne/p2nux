@@ -98,6 +98,6 @@ who changes this repository, people and AI agents alike. [CONTRIBUTING.md](CONTR
 | [kernel/](kernel/layers/series.json) | the kernel's inputs: the pin, the layers, the owned files, the identities ([docs/kernel.md](docs/kernel.md)) |
 | [boot/stub/](boot/stub/CMakeLists.txt) | the boot stub the boot ROM starts from flash ([docs/boot.md](docs/boot.md)) |
 | [userspace/](userspace/README.md) | the userland the kernel boots to: `/init` and its shell, the shell apps and the network's tools, the board's C library, the FDPIC recipe and gate; `tools/userland.py` packs its flash slot |
-| [tools/](tools/) | `kernel-tree.py` and `kernel-layers.py` (the kernel), `stub-build.py` and `firstlight.py` (the stub), `userland.py`, `romfs.py`, `uf2.py` and `pack-image-flash.py` (the images), `ip-check.py` (rules 3 and 5), `test-all.py` (every host test) |
+| [tools/](tools/) | `kernel-tree.py` and `kernel-layers.py` (the kernel), `stub-build.py` and `firstlight.py` (the stub), `userland.py`, `romfs.py`, `uf2.py`, `pack-image-flash.py` and `release.py` (the images), `ip-check.py` (rules 3 and 5), `test-all.py` (every host test) |
 
 Before each commit: `python3 tools/ip-check.py` and `python3 tools/test-all.py`.

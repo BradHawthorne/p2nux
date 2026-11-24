@@ -21,11 +21,14 @@ Fruit Jam, with the lab bench's userland in the userland slot. The shell check p
 the command line the DTS's, no warning, error or BUG in the log), and after SysRq-c the dev build's watchdog path
 reached BOOTSEL in 28 s. The timer, console and dump checks were not run. The build, pico-sdk 2.1.1
 (`bddd20f928ce`, TinyUSB `86ad6e56c170`) with the Arm GNU Toolchain 14.2.Rel1, gives the same bytes from two build
-directories:
+directories and from two checkouts, with the build date pinned: pico-sdk's binary information records `__DATE__`
+otherwise, and a build on another day differs in that one byte (2026-11-23: `8104ac38` unpinned, `ba2c6bf5` and
+`b443191f` again with `P2NUX_BUILD_DATE`):
 
 ```bash
 PICO_SDK_PATH=$B/sdk/pico-sdk PICO_TOOLCHAIN_PATH=$B/sdk/arm-gcc cmake -S boot/stub -B $B/stub/dev -G Ninja \
-    -DP2NUX_FAULT_CAPTURE=ON -DP2NUX_WATCHDOG_BOOTSEL=ON    # dev b443191f (52,776 bytes); OFF: prod ba2c6bf5
+    -DP2NUX_FAULT_CAPTURE=ON -DP2NUX_WATCHDOG_BOOTSEL=ON \
+    '-DP2NUX_BUILD_DATE=Nov 21 2026'    # dev b443191f (52,776 bytes); WATCHDOG_BOOTSEL=OFF: prod ba2c6bf5 (52,704)
 ninja -C $B/stub/dev                                        # $B/stub/dev/p2nux_m0_stub.bin
 ```
 

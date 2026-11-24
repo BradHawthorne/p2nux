@@ -34,7 +34,8 @@ This repository is being assembled one piece at a time, each piece entering only
 - **The userland** ([userspace/README.md](userspace/README.md)): `/init` and its shell, the shell apps, and `wifi`,
   `netup` and `ping`, packed as a romfs into the userland's flash slot. Every program is built on the board's own
   startup and C library (`userspace/libc`); none links uClibc-ng.
-- **The flashing tools**: `tools/uf2.py` and `tools/pack-image-flash.py`, for the stub, the Image and the slot.
+- **The flashing tools**: `tools/uf2.py` and `tools/pack-image-flash.py`, for the stub, the Image and the slot,
+  and `tools/release.py`, which puts all three in one UF2 for the BOOTSEL drive ([docs/release.md](docs/release.md)).
 
 On 2026-11-22 the board booted from this repository alone: its boot stub, the `rp2350-wifi` Image (`3d35f7d3`) and
 its userland. The checks covered files, accounts, jobs and signals, and the card (checked and mounted at boot, read
