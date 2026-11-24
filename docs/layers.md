@@ -39,21 +39,22 @@ with the Images named there.
 | 01-nommu-mremap-vma-tree | `do_mremap()` on no-MMU changes `vm_end` without updating the VMA tree: a use-after-free reachable from user space, present in mainline since v6.1; the stale range is public on linux-mm since July 2026 | a fix to linux-mm, cc stable |
 | 02-nommu-rlimit-as | no-MMU mmap: one range never mapped twice in an mm, a second private mapping is an unshared copy, two regions may share a start (an unprivileged `BUG()`), `total_vm` exact, `RLIMIT_AS` enforced | a series of four, to linux-mm, after 01; the first two cc stable |
 | 03-arm-xip-etext | an XIP kernel ends `_etext` with the text, as `vmlinux.lds.S` does, so hardened usercopy no longer takes the read-only data for kernel text | a fix, to linux-arm-kernel (RMK), cc stable |
-| 04-rp2350-soc | the SoC on v7-M: Kconfig, the machine, TIMER0, the NVIC's priority bits, the Armv8-M stack limit, atomics without the exclusive monitor | the platform series |
+| 04-rp2350-soc | the SoC on v7-M: Kconfig, the machine, TIMER0, the NVIC's priority bits, the Armv8-M stack limit, the Cortex-M33's ACTLR.EXTEXCLALL cleared at boot | the platform series |
 | 05-rp2350-udc | the RP2350 USB device controller in the gadget framework; with `g_serial` it is the console, since the bench has no UART link | the platform series, its console patch |
 
 ### The checklist
 
 1. **Layer.** 01-02 are fixes any no-MMU Linux wants and 03 one any ARM XIP kernel with hardened usercopy wants,
    sent before the platform. 04-05 are layer 1.
-2. **Shared kernel files.** 03 changes `arch/arm/kernel/vmlinux-xip.lds.S` (its own section, below). 04 changes `arch/arm/Kconfig` and `Makefile`, the atomics, bitops and cmpxchg headers,
+2. **Shared kernel files.** 03 changes `arch/arm/kernel/vmlinux-xip.lds.S` (its own section, below). 04 changes `arch/arm/Kconfig` and `Makefile`, `asm/v7m.h`,
    `entry-v7m.S`, `irq.c`, `call_with_stack.S`, `mm/nommu.c`, `proc-v7m.S`, `irq-nvic.c` and the clocksource
    Makefile. Each is one of:
    - the Armv8-M Mainline stack limit (MSPLIM and PSPLIM) in the entry code, the IRQ stack and `call_with_stack`: a
      feature of every v8-M Mainline core, offered as generic;
-   - atomics, bitops and cmpxchg in their interrupt-masked forms (`ARCH_NO_EXCLUSIVE_MONITOR`), because the
-     RP2350's PSRAM does not complete load- and store-exclusive;
-   - the NVIC's priority bits and `proc-v7m.S` setup: only what v7-M does not already do for v8-M.
+   - the NVIC's priority bits and `proc-v7m.S` setup: only what v7-M does not already do for v8-M. The setup
+     includes the Cortex-M33's own entry, which clears ACTLR.EXTEXCLALL before the first atomic: a pico-sdk loader
+     leaves it set, and then every LDREX/STREX loop in PSRAM runs forever (the boot contract, [boot.md](boot.md)).
+     Generic to the Cortex-M33, offered as such; the kernel's atomics, bitops and cmpxchg are mainline's.
    Open: each hunk is checked against mainline's v7-M again when the series is cut.
 3. **Existing upstream code first.** The UDC is a gadget-framework driver, and the console is mainline's `g_serial`.
    TIMER0 is declared through the OF timer framework. Open: the MPU (PMSAv8) arrives in a later layer, built on

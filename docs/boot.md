@@ -69,12 +69,12 @@ MACH is `arch/arm/mach-fruitjam`, the DTS `arch/arm/boot/dts/fruitjam-minimal.dt
 | State | Why | Gate |
 | --- | --- | --- |
 | pc = 0x10100005: `stext` at `CONFIG_XIP_PHYS_ADDR` 0x10100004, Thumb | `head-nommu.S` runs in place from flash | shell |
-| r2 = the DTB's address; r0 and r1 are not read | the boot SVC's handler reloads r0-r3 from its frame (`proc-v7m.S:148`), and `head-common.S` stores r2 unchecked; r0 and r1 are overwritten before the SVC (`proc-v7m.S:113, 131`) | shell |
+| r2 = the DTB's address; r0 and r1 are not read | the boot SVC's handler reloads r0-r3 from its frame (`proc-v7m.S:165`), and `head-common.S` stores r2 unchecked; r0 and r1 are overwritten before the SVC (`proc-v7m.S:130, 131`) | shell |
 | Thread mode, privileged, on MSP, no exception active | the head writes the SCB; the boot `svc #0` reads its frame from MSP | shell, dump |
 | Secure | layer 1 is all Secure; UART0, for one, defaults to Secure access only (datasheet Table 985). No dumped register shows the security state | shell |
-| FAULTMASK = 0, BASEPRI = 0; PRIMASK either | the boot SVC at priority 0x80 must be taken (`proc-v7m.S:136-139`) | shell, dump |
+| FAULTMASK = 0, BASEPRI = 0; PRIMASK either | the boot SVC at priority 0x80 must be taken (`proc-v7m.S:153-156`) | shell, dump |
 | MSPLIM = 0 (at most 0x11008000), which the stub writes; PSPLIM = 0 | the kernel runs on its init stack at 0x11009ff8 before it sets a limit. It never sets PSPLIM, so the stub's value applies to every program | shell, dump |
-| nothing both enabled and pending: every NVIC line disabled (ICER) and cleared (ICPR), SysTick off, ICSR.PENDSVSET = PENDSTSET = 0, NMI_MASK0/1 = 0, no fault pending | from the jump an exception would take the stub's table, and from `proc-v7m.S:115` the kernel's, which holds only the SVC's entry until `.data` is copied; the kernel unmasks for the boot SVC (`proc-v7m.S:137`). The NVIC driver disables every line but clears no pending bit, so a line left pending fires once when its driver enables it. Nothing in layer 1 starts SysTick, whose vector is `__invalid_entry` | shell, dump |
+| nothing both enabled and pending: every NVIC line disabled (ICER) and cleared (ICPR), SysTick off, ICSR.PENDSVSET = PENDSTSET = 0, NMI_MASK0/1 = 0, no fault pending | from the jump an exception would take the stub's table, and from `proc-v7m.S:132` the kernel's, which holds only the SVC's entry until `.data` is copied; the kernel unmasks for the boot SVC (`proc-v7m.S:154`). The NVIC driver disables every line but clears no pending bit, so a line left pending fires once when its driver enables it. Nothing in layer 1 starts SysTick, whose vector is `__invalid_entry` | shell, dump |
 | SAU off (ENABLE = 0, ALLNS = 0), NVIC_ITNS0/1 = 0, AIRCR.BFHFNMINS = 0: their reset values, which the stub writes again; AIRCR.PRIGROUP at most 6 (the stub writes 0) | layer 1 is all Secure, and a line targeted Non-secure would vector through an unset Non-secure table; an IRQ must preempt the kernel running in its SVC handler, or the tick never comes | timer, dump |
 | MPU off | `CONFIG_ARM_MPU` is not set | dump |
 | CCR.UNALIGN_TRP = 0, SCR.SLEEPDEEP = SCR.SLEEPONEXIT = 0, SHCSR nothing active or pending | the kernel keeps their other bits and idles on `wfi`. Its C is built with `-mno-unaligned-access` (`arch/arm/Makefile:34`), but `get_user` and `put_user` read and write through a program's pointer with a plain LDR or STR (`asm/uaccess.h`), and programs make unaligned accesses of their own. UNALIGN_TRP = 1 makes each one a UsageFault (datasheet 3.7.4.3.2), which layer 1 does not handle (`entry-v7m.S:184`) | shell, timer, dump |
@@ -101,24 +101,22 @@ The kernel does not rely on these; the stub sets them for their own sake:
   `CONFIG_FRUITJAM_DEV`, which the production identities leave off, so their `reboot bootsel` is a plain watchdog
   restart, as `reboot` is; in `rp2350-wifi-dev` it is the ROM's BOOTSEL reboot (1 s to BOOTSEL, 2026-11-22).
 - **CONTROL.FPCA = 0, FPCCR.LSPACT = 0**: the owned stub uses no FP. FPCA set makes the boot SVC stack an extended
-  frame; layer 04 sets FType in `exc_ret` (`proc-v7m.S:141-147`), so the kernel returns through basic frames either
-  way, and `msr control` then clears FPCA (`proc-v7m.S:154`). LSPACT set means a lazy FP save is pending into a frame
+  frame; layer 04 sets FType in `exc_ret` (`proc-v7m.S:158-164`), so the kernel returns through basic frames either
+  way, and `msr control` then clears FPCA (`proc-v7m.S:171`). LSPACT set means a lazy FP save is pending into a frame
   at FPCAR (datasheet Tables 264, 265). A shell boot checks neither. The dump reads both, with FPCCR whole: today's
   stub found FPCA set at the jump, though Table 264 gives ASPEN a reset value of 0.
-- **ACTLR.EXTEXCLALL** stays at its reset value 0. The layer-1 kernel does not rely on it: it has no exclusives
-  (layer 04's `ARCH_NO_EXCLUSIVE_MONITOR`; the Image's text holds no LDREX or STREX). A program's exclusives on
-  PSRAM do rely on it, and so will the kernel once layer 04 drops that workaround; the item then moves to the jump
-  table. The SDK sets it to 1 (pico-sdk `hardware_sync_spin_lock/sync_spin_lock.c`). By the SDK's own comment, that
-  sends every exclusive load and store to the global monitor, and exclusives in PSRAM need it clear. The datasheet
-  names the bit "External Exclusives Allowed with no MPU" (Table 194). The bus supports exclusives only in SRAM:
-  elsewhere every exclusive fails and "load/store exclusive loops run forever" (datasheet 2.1.6.2). That matches the
-  LDREX/STREX loop in PSRAM that never ends, for which layer 04 adds `ARCH_NO_EXCLUSIVE_MONITOR` and
-  interrupt-masked atomics, bitops and cmpxchg. At 0 with the MPU off, the core's own local monitor (3.7.4.4)
-  should serve PSRAM, and one core needs no more. Measured on the board 2026-11-11, 1000 LDREX/STREX increments of
-  a PSRAM word each: with EXTEXCLALL = 1, as the reference stub leaves it, none completed, in the kernel, in a
-  program's static data or on its stack; with the kernel's write of 0 to the bit, all 1000 completed in each. Layer
-  04 drops the workaround, and the kernel clears the bit itself before its first atomic instead of relying on the
-  loader.
+- **ACTLR.EXTEXCLALL** either: the kernel clears it. The stub leaves it at 1, since the SDK sets it (pico-sdk
+  `hardware_sync_spin_lock/sync_spin_lock.c`, linked into the stub). By the SDK's own comment, that sends every
+  exclusive load and store to the global monitor, and exclusives in PSRAM need it clear. The datasheet names the bit
+  "External Exclusives Allowed with no MPU" (Table 194). The bus supports exclusives only in SRAM: elsewhere every
+  exclusive fails and "load/store exclusive loops run forever" (datasheet 2.1.6.2). At 0 with the MPU off, the
+  core's own local monitor (3.7.4.4) serves PSRAM, and one core needs no more. Layer 04's Cortex-M33 setup
+  (`__v7m_cm33_setup`, `proc-v7m.S`) clears the bit before the first atomic, so the kernel's atomics, bitops and
+  cmpxchg are mainline's LDREX/STREX forms. Measured on the board, 1000 LDREX/STREX increments of a PSRAM word each,
+  in a program's static data, on its stack and on its heap: on 2026-11-11, with the bit at 1, none completed, and
+  with the kernel's write of 0, all 1000 did; on 2026-11-24, `rp2350-wifi-dev` without that clear never reached its
+  console (its log buffer empty when the stub's watchdog reset it), and with it all 1000 completed in each, three
+  runs, with no BUG, Oops or WARNING in its log.
 
 ## Memory
 

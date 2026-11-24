@@ -1,8 +1,8 @@
 diff --git a/arch/arm/include/asm/v7m.h b/arch/arm/include/asm/v7m.h
-index 4512f7e1918f0000266aeeacd0ca26f3d7d1e684..d2352f148b9dc252a68d480b7779161d1766e165 100644
+index 558e782037f41f9aaa03b99b904433437afa569c..22ea70cd7366e1c38c280891282539bb0a7e3435 100644
 --- a/arch/arm/include/asm/v7m.h
 +++ b/arch/arm/include/asm/v7m.h
-@@ -34,10 +34,35 @@
+@@ -38,10 +38,35 @@
  #define V7M_SCB_SHPR3			0x20
  
  #define V7M_SCB_SHCSR			0x24

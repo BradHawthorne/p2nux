@@ -1,5 +1,5 @@
 diff --git a/arch/arm/Kconfig b/arch/arm/Kconfig
-index ffbc7f3861315164ad99eaf6dab6a63f22baa8e4..9de45a320dec577724d318bd96a272c022b8cf30 100644
+index ffbc7f3861315164ad99eaf6dab6a63f22baa8e4..244b60369800879c957512e3b526c42abea8f648 100644
 --- a/arch/arm/Kconfig
 +++ b/arch/arm/Kconfig
 @@ -92,7 +92,7 @@ config ARM
@@ -11,7 +11,7 @@ index ffbc7f3861315164ad99eaf6dab6a63f22baa8e4..9de45a320dec577724d318bd96a272c0
  	select HAVE_ARCH_SECCOMP
  	select HAVE_ARCH_SECCOMP_FILTER if AEABI && !OABI_COMPAT
  	select HAVE_ARCH_THREAD_STRUCT_WHITELIST
-@@ -331,6 +331,25 @@ config ARM_SINGLE_ARMV7M
+@@ -331,6 +331,17 @@ config ARM_SINGLE_ARMV7M
  	select CPU_V7M
  	select NO_IOPORT_MAP
  
@@ -26,18 +26,10 @@ index ffbc7f3861315164ad99eaf6dab6a63f22baa8e4..9de45a320dec577724d318bd96a272c0
 +	  than THREAD_SIZE), so an overflow is a UsageFault (STKOF) before a
 +	  byte below the base is written.
 +
-+config ARCH_NO_EXCLUSIVE_MONITOR
-+	bool
-+	depends on !SMP
-+	help
-+	  The kernel's memory does not complete load- and store-exclusive:
-+	  an LDREX/STREX loop there never ends. The atomics, bitops and
-+	  cmpxchg take their interrupt-masked uniprocessor forms instead.
-+
  config ARCH_MMAP_RND_BITS_MIN
  	default 8
  
-@@ -391,6 +410,8 @@ source "arch/arm/mach-exynos/Kconfig"
+@@ -391,6 +402,8 @@ source "arch/arm/mach-exynos/Kconfig"
  
  source "arch/arm/mach-footbridge/Kconfig"
  
@@ -46,7 +38,7 @@ index ffbc7f3861315164ad99eaf6dab6a63f22baa8e4..9de45a320dec577724d318bd96a272c0
  source "arch/arm/mach-gemini/Kconfig"
  
  source "arch/arm/mach-highbank/Kconfig"
-@@ -499,6 +520,20 @@ config ARCH_MPS2
+@@ -499,6 +512,20 @@ config ARCH_MPS2
  
  	  This platform is scheduled for removal in early 2027
  
@@ -79,104 +71,21 @@ index 573813ef5e77a00050a7b4fa5802f276bc0c4958..99e0c26244a1adde749e14cc4e566aa1
  machine-$(CONFIG_ARCH_GEMINI)		+= gemini
  machine-$(CONFIG_ARCH_HIGHBANK)		+= highbank
  machine-$(CONFIG_ARCH_HISI)		+= hisi
-diff --git a/arch/arm/include/asm/atomic.h b/arch/arm/include/asm/atomic.h
-index f0e3b01afa746d0206fbbb3d5d6102e8c6a337c8..9373b66f70b5819a2c68558caf7081b23c2c423e 100644
---- a/arch/arm/include/asm/atomic.h
-+++ b/arch/arm/include/asm/atomic.h
-@@ -25,12 +25,16 @@
- #define arch_atomic_read(v)	READ_ONCE((v)->counter)
- #define arch_atomic_set(v,i)	WRITE_ONCE(((v)->counter), (i))
+diff --git a/arch/arm/include/asm/v7m.h b/arch/arm/include/asm/v7m.h
+index 4512f7e1918f0000266aeeacd0ca26f3d7d1e684..558e782037f41f9aaa03b99b904433437afa569c 100644
+--- a/arch/arm/include/asm/v7m.h
++++ b/arch/arm/include/asm/v7m.h
+@@ -5,6 +5,10 @@
+ #define V7M_SCS_ICTR			IOMEM(0xe000e004)
+ #define V7M_SCS_ICTR_INTLINESNUM_MASK		0x0000000f
  
--#if __LINUX_ARM_ARCH__ >= 6
-+#if __LINUX_ARM_ARCH__ >= 6 && !defined(CONFIG_ARCH_NO_EXCLUSIVE_MONITOR)
++/* Cortex-M33 Auxiliary Control Register, in the SCS */
++#define V7M_CM33_ACTLR			0xe000e008
++#define V7M_CM33_ACTLR_EXTEXCLALL		(1 << 29)
++
+ #define BASEADDR_V7M_SCB		IOMEM(0xe000ed00)
  
- /*
-  * ARMv6 UP and SMP safe atomic ops.  We use load exclusive and
-  * store exclusive to ensure that these are atomic.  We may loop
-  * to ensure that the update happens.
-+ *
-+ * Without an exclusive monitor on the kernel's memory
-+ * (ARCH_NO_EXCLUSIVE_MONITOR) ldrex/strex loops never end: the
-+ * IRQ-masked plain read-modify-write below.
-  */
- 
- #define ATOMIC_OP(op, c_op, asm_op)					\
-@@ -153,7 +157,7 @@ static inline int arch_atomic_fetch_add_unless(atomic_t *v, int a, int u)
- }
- #define arch_atomic_fetch_add_unless		arch_atomic_fetch_add_unless
- 
--#else /* ARM_ARCH_6 */
-+#else /* ARM_ARCH_6 || CONFIG_ARCH_NO_EXCLUSIVE_MONITOR */
- 
- #ifdef CONFIG_SMP
- #error SMP not supported on pre-ARMv6 CPUs
-diff --git a/arch/arm/include/asm/bitops.h b/arch/arm/include/asm/bitops.h
-index 714440fa2fc6ea846dbbc571050ccb2f4a5fdb75..20beceb5c1084b956ded0fe7dd5361b3332fb9af 100644
---- a/arch/arm/include/asm/bitops.h
-+++ b/arch/arm/include/asm/bitops.h
-@@ -178,9 +178,17 @@ unsigned long _find_next_bit_be(const unsigned long *p, unsigned long size, unsi
- #ifndef CONFIG_SMP
- /*
-  * The __* form of bitops are non-atomic and may be reordered.
-+ *
-+ * Without an exclusive monitor on the kernel's memory
-+ * (ARCH_NO_EXCLUSIVE_MONITOR) the variable-nr _##name bitops, ldrex/strex
-+ * loops, never end: always the IRQ-masked ____atomic_* form.
-  */
-+#ifdef CONFIG_ARCH_NO_EXCLUSIVE_MONITOR
-+#define ATOMIC_BITOP(name,nr,p)		____atomic_##name(nr, p)
-+#else
- #define ATOMIC_BITOP(name,nr,p)			\
- 	(__builtin_constant_p(nr) ? ____atomic_##name(nr, p) : _##name(nr,p))
-+#endif
- #else
- #define ATOMIC_BITOP(name,nr,p)		_##name(nr,p)
- #endif
-diff --git a/arch/arm/include/asm/cmpxchg.h b/arch/arm/include/asm/cmpxchg.h
-index 9beb64d3058666a3c6b4077c5c1e0c8272f42af8..d4c4dfd32394bea9f5c1f149fb536528628c2c43 100644
---- a/arch/arm/include/asm/cmpxchg.h
-+++ b/arch/arm/include/asm/cmpxchg.h
-@@ -31,17 +31,17 @@ __arch_xchg(unsigned long x, volatile void *ptr, int size)
- {
- 	extern void __bad_xchg(volatile void *, int);
- 	unsigned long ret;
--#ifdef swp_is_buggy
-+#if defined(swp_is_buggy) || defined(CONFIG_ARCH_NO_EXCLUSIVE_MONITOR)
- 	unsigned long flags;
- #endif
--#if __LINUX_ARM_ARCH__ >= 6
-+#if __LINUX_ARM_ARCH__ >= 6 && !defined(CONFIG_ARCH_NO_EXCLUSIVE_MONITOR)
- 	unsigned int tmp;
- #endif
- 
- 	prefetchw((const void *)ptr);
- 
- 	switch (size) {
--#if __LINUX_ARM_ARCH__ >= 6
-+#if __LINUX_ARM_ARCH__ >= 6 && !defined(CONFIG_ARCH_NO_EXCLUSIVE_MONITOR)
- #ifndef CONFIG_CPU_V6 /* MIN ARCH >= V6K */
- 	case 1:
- 		asm volatile("@	__xchg1\n"
-@@ -74,7 +74,7 @@ __arch_xchg(unsigned long x, volatile void *ptr, int size)
- 			: "r" (x), "r" (ptr)
- 			: "memory", "cc");
- 		break;
--#elif defined(swp_is_buggy)
-+#elif defined(swp_is_buggy) || defined(CONFIG_ARCH_NO_EXCLUSIVE_MONITOR)
- #ifdef CONFIG_SMP
- #error SMP is not supported on this platform
- #endif
-@@ -123,8 +123,8 @@ __arch_xchg(unsigned long x, volatile void *ptr, int size)
- 
- #include <asm-generic/cmpxchg-local.h>
- 
--#if __LINUX_ARM_ARCH__ < 6
--/* min ARCH < ARMv6 */
-+#if __LINUX_ARM_ARCH__ < 6 || defined(CONFIG_ARCH_NO_EXCLUSIVE_MONITOR)
-+/* min ARCH < ARMv6, or no exclusive monitor */
- 
- #ifdef CONFIG_SMP
- #error "SMP is not supported on this platform"
+ #define V7M_SCB_CPUID			0x00
 diff --git a/arch/arm/kernel/entry-v7m.S b/arch/arm/kernel/entry-v7m.S
 index 52bacf07ba16da2534ae40e83d1fa4ace6b0ec6f..65769ac52d7b8091c83d55955ee616d7c274f400 100644
 --- a/arch/arm/kernel/entry-v7m.S
@@ -363,7 +272,7 @@ index 040ea43cce32e4cbc6155a67f8cf61c9bb3445b5..7ae750720f7cffbf78a9874f9af9f1b1
  
  void __init adjust_lowmem_bounds(void)
 diff --git a/arch/arm/mm/proc-v7m.S b/arch/arm/mm/proc-v7m.S
-index d4675603593bb4611e1acb4188fe368187b9f14d..7d321ec5adfdaccf91af5b9d20a7dfcb84f3515e 100644
+index d4675603593bb4611e1acb4188fe368187b9f14d..19813387499b0ccb75da7b8def6dc0ba1a309d0b 100644
 --- a/arch/arm/mm/proc-v7m.S
 +++ b/arch/arm/mm/proc-v7m.S
 @@ -4,6 +4,7 @@
@@ -374,7 +283,31 @@ index d4675603593bb4611e1acb4188fe368187b9f14d..7d321ec5adfdaccf91af5b9d20a7dfcb
   *
   *  This is the "shell" of the ARMv7-M processor support.
   */
-@@ -138,6 +139,12 @@ __v7m_setup_cont:
+@@ -96,6 +97,23 @@ SYM_FUNC_END(cpu_cm7_proc_fin)
+ 
+ 	.section ".init.text", "ax"
+ 
++/*
++ * ACTLR.EXTEXCLALL (Cortex-M33) set makes every exclusive access external,
++ * to a global monitor, which a memory system may not have: there every
++ * STREX fails and an atomic's LDREX/STREX loop never ends (the RP2350's
++ * QSPI PSRAM, as left by a pico-sdk loader). The kernel runs on one core
++ * with the local monitor, which needs no global monitor: clear the bit
++ * before the first atomic.
++ */
++__v7m_cm33_setup:
++	ldr	r0, =V7M_CM33_ACTLR
++	ldr	r1, [r0]
++	bic	r1, r1, #V7M_CM33_ACTLR_EXTEXCLALL
++	str	r1, [r0]
++	dsb
++	isb
++	b	__v7m_setup
++
+ __v7m_cm7_setup:
+ 	mov	r8, #(V7M_SCB_CCR_DC | V7M_SCB_CCR_IC| V7M_SCB_CCR_BP)
+ 	b	__v7m_setup_cont
+@@ -138,6 +156,12 @@ __v7m_setup_cont:
  1:	cpsid	i
  	/* Calculate exc_ret */
  	orr	r10, lr, #EXC_RET_THREADMODE_PROCESSSTACK
@@ -387,6 +320,15 @@ index d4675603593bb4611e1acb4188fe368187b9f14d..7d321ec5adfdaccf91af5b9d20a7dfcb
  	ldmia	sp, {r0-r3, r12}
  	str	r5, [r12, #11 * 4]	@ restore the original SVC vector entry
  	mov	lr, r6			@ restore LR
+@@ -211,7 +235,7 @@ __v7m_cm55_proc_info:
+ __v7m_cm33_proc_info:
+ 	.long	0x410fd210		/* ARM Cortex-M33 0xD21 */
+ 	.long	0xff0ffff0		/* Mask off revision, patch release */
+-	__v7m_proc __v7m_cm33_proc_info, __v7m_setup, hwcaps = HWCAP_EDSP
++	__v7m_proc __v7m_cm33_proc_info, __v7m_cm33_setup, hwcaps = HWCAP_EDSP
+ 	.size	__v7m_cm33_proc_info, . - __v7m_cm33_proc_info
+ 
+ 	/*
 diff --git a/drivers/clocksource/Makefile b/drivers/clocksource/Makefile
 index b46376af6b4901a9163a5b94f79a3082e0ab6b9e..c093bc5a29b447cb75c46bbef11f9f901f8cd7e9 100644
 --- a/drivers/clocksource/Makefile
