@@ -30,3 +30,12 @@ evidence behind them. The working rules are in [AGENTS.md](AGENTS.md); read them
 4. Its hardware claims measured on the board, or marked as hypotheses that name the measurement that will settle
    them (AGENTS.md, "Measured, not specified").
 5. No stray files, duplicate owners or scaffolding left behind.
+
+## Review
+
+Review is wanted most of all. Most of the code so far was written with an AI assistant and tested on the board,
+but not reviewed by an expert in the subsystem (README, "How this project is made"). An issue or a comment that
+says "this is wrong" or "this can be smaller", with the reason, is a contribution in its own right.
+
+Kernel changes need a human reviewer besides the author once the project has reviewers. Until then, each one
+carries its board test, before and after.

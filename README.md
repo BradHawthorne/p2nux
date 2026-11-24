@@ -46,6 +46,27 @@ by name (with test builds of the network tools, since rebuilt here on the board'
 
 Next: the first release, a production build of the base shell and Wi-Fi in one UF2, set up on first boot.
 
+## How this project is made
+
+p2nux is built by one person working with an AI coding assistant (Claude, from Anthropic). The assistant writes
+most of the code, runs the tests on the board and under QEMU, and drafts the documentation. The owner sets the
+goals, reviews the reasoning and the test results, and decides what is published. Commits made with the assistant
+say so in an `Assisted-by:` trailer.
+
+We are plain about what that means. So far, no human expert has reviewed most of this code. Every claim here
+rests on tests run on the board, before and after each change. But passing tests is not the same as review by
+someone who knows the subsystem.
+
+So the project runs in two steps:
+
+1. **Make it work at all.** A Linux system that boots and runs on the Fruit Jam, tested on the hardware, released
+   as one image.
+2. **Human review and refinement.** As the project gains users and peers, we want people who know these parts of
+   Linux to review the code, question it and improve it. Patches sent to mainline Linux follow the kernel's own
+   rules for AI-assisted work. We keep them small and send reports where an expert can write a better fix.
+
+If you know this area, review is the most useful thing you can give. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Licence
 
 GPL-2.0-only ([LICENSE](LICENSE)). Third-party works the build fetches keep their own licences ([NOTICES](NOTICES)).
