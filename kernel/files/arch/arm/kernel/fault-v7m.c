@@ -1,31 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * ARMv7-M and ARMv8-M Mainline faults.
- *
  * Copyright (C) 2026 Brad Hawthorne
  *
- * A MemManage, BusFault or UsageFault taken from user space, or a
- * HardFault from a breakpoint or an escalated fault there, becomes a
- * signal for the task that caused it. The signal is acted on by PendSV
- * on the way back to user space, at the kernel's own priority, never in
- * the fault's: the faults are at the IRQs' priority or above, so the
- * kernel cannot sleep or schedule there. Any other fault keeps the fatal
- * path in entry-v7m.S, a fault in the kernel among them: on no-MMU the
- * kernel's user accesses have no fixups, so a bad pointer passed to a
- * system call still stops the machine.
- *
- * A stacking fault (stacking, unstacking, lazy FP state preservation or
- * a stack limit) leaves no frame at the task's stack pointer, so the task
- * cannot be returned to: it is ended by a signal it cannot catch, since a
- * handler would run on the same stack.
- *
- * On ARMv8-M Mainline a stack limit violation on the main stack is a
- * kernel stack overflow, taken as a UsageFault or, with interrupts
- * masked or at an IRQ's priority, escalated to HardFault. The core
- * refuses the access or stack pointer update that would cross MSPLIM, so
- * the main stack pointer is left at or just above the limit, with no
- * room to rely on. The entry moves to a stack of its own before anything
- * is pushed, and the kernel panics.
+ * ARMv7-M and ARMv8-M Mainline faults: a fault taken from user space becomes
+ * a signal for the task; any other fault stays fatal.
  */
 #include <linux/bits.h>
 #include <linux/io.h>
@@ -54,10 +32,7 @@
 static DEFINE_RATELIMIT_STATE(v7m_user_fault_rs, DEFAULT_RATELIMIT_INTERVAL,
 			      DEFAULT_RATELIMIT_BURST);
 
-/*
- * Read by the entry in place of the task's stack after a stacking fault,
- * so that it never loads a frame from an address the task chose.
- */
+/* What the entry reads in place of the frame after a stacking fault */
 u32 v7m_no_frame[8] __aligned(8);
 
 /* The stack the entry moves to on a kernel stack overflow. */
@@ -67,11 +42,7 @@ asmlinkage void v7m_user_fault(struct pt_regs *regs);
 asmlinkage void __noreturn v7m_kernel_stack_overflow(unsigned long sp,
 						     unsigned long limit);
 
-/*
- * The status of the fault being taken: the active exception's own field
- * of CFSR, or for a HardFault escalated from a configurable fault, all of
- * it. Another field may belong to a fault still pending.
- */
+/* The active fault's CFSR field, or all of CFSR for an escalated HardFault */
 static u32 v7m_fault_status(void __iomem *scb, u32 exception)
 {
 	u32 cfsr = readl(scb + V7M_SCB_CFSR);
@@ -104,10 +75,7 @@ asmlinkage void v7m_user_fault(struct pt_regs *regs)
 		writel(dfsr, scb + V7M_SCB_DFSR);
 		if ((hfsr & V7M_SCB_HFSR_DEBUGEVT) ||
 		    (dfsr & V7M_SCB_DFSR_BKPT)) {
-			/*
-			 * A BKPT with no debugger to take it: the only debug
-			 * event a task can raise with debug disabled.
-			 */
+			/* A BKPT with no debugger to take it */
 			status = 0;
 			sig = SIGTRAP;
 			code = TRAP_BRKPT;
@@ -115,10 +83,7 @@ asmlinkage void v7m_user_fault(struct pt_regs *regs)
 		}
 		if (!(hfsr & V7M_SCB_HFSR_FORCED) ||
 		    !v7m_fault_status(scb, exception)) {
-			/*
-			 * Nothing says what the task did, so it cannot be
-			 * returned to: it would take the same fault again.
-			 */
+			/* Nothing says what the task did: it would fault again */
 			printk_deferred(KERN_ERR "%s[%d]: unknown HardFault at pc %08lx hfsr %08x dfsr %08x\n",
 					current->comm, task_pid_nr(current),
 					regs->ARM_pc, hfsr, dfsr);
@@ -131,11 +96,7 @@ asmlinkage void v7m_user_fault(struct pt_regs *regs)
 	/* Read before the status is cleared: the valid bits guard them. */
 	mmfar = readl(scb + V7M_SCB_MMFAR);
 	bfar = readl(scb + V7M_SCB_BFAR);
-	/*
-	 * The status bits stay set until written back as ones. After a
-	 * stacking fault the entry has cleared the faults left pending for
-	 * the task, and their status goes with them.
-	 */
+	/* Write-one-to-clear; after a stacking fault, the pending faults' bits too */
 	if (status & V7M_SCB_CFSR_STACKING)
 		writel(readl(scb + V7M_SCB_CFSR), scb + V7M_SCB_CFSR);
 	else
@@ -152,10 +113,7 @@ asmlinkage void v7m_user_fault(struct pt_regs *regs)
 		if (status & CFSR_BFARVALID)
 			addr = bfar;
 		else if (status & CFSR_IMPRECISERR)
-			/*
-			 * Asynchronous: no address, and the store may have
-			 * been issued before the task last entered user space.
-			 */
+			/* Asynchronous: no address */
 			addr = 0;
 	} else if (status & V7M_SCB_CFSR_STKOF) {
 		sig = SIGSEGV;
@@ -176,10 +134,7 @@ asmlinkage void v7m_user_fault(struct pt_regs *regs)
 		sig = SIGILL;
 		code = ILL_ILLOPC;
 	} else {
-		/*
-		 * No status for this fault: the stacking fault that ended
-		 * the task it belonged to has already cleared it.
-		 */
+		/* Already cleared by the stacking fault that ended its task */
 		return;
 	}
 
@@ -197,12 +152,7 @@ signal:
 		force_sig_fault(sig, code, (void __user *)addr);
 }
 
-/*
- * SP is the main stack pointer the fault left. Above the limit, the core
- * stacked the fault's frame there: the overflow was an instruction's (a
- * push or an sp update) and the frame names it. At the limit, stacking was
- * what overflowed, and nothing was stored.
- */
+/* sp above the limit: an instruction overflowed; at the limit, the stacking did */
 asmlinkage void __noreturn v7m_kernel_stack_overflow(unsigned long sp,
 						     unsigned long limit)
 {
