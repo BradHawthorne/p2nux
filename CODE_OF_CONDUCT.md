@@ -2,81 +2,99 @@
 
 ## This project is built with agentic AI
 
-p2nux is developed mostly by an AI coding assistant, directed by its owner. That was decided early, and it is not
-up for debate here. The project's goal is a working Linux system on the Fruit Jam, and arguing about whether AI
-should have built it does not move it any closer.
+p2nux is developed primarily by AI coding assistants under the direction of its owner. This approach was chosen
+early and is an established part of the project.
 
-We say this up front so that nobody is surprised, and so that the conversation can be about the work.
+Our goal is a working Linux system for the Adafruit Fruit Jam. We disclose how the project is developed so
+contributors know what to expect and can focus their efforts on improving it. General debate over whether AI should
+be used is outside this repository's scope.
 
-## What we need from people
+## What we need from contributors
 
-The gap is human review. Every code change is validated, systematically, before it enters the tree: on the host
-where the logic allows, on the Adafruit Fruit Jam itself whenever it touches the hardware, and under QEMU where
-QEMU models that hardware. What it has not had is review by a human who knows the subsystem. We are openly looking
-for people with that knowledge.
+The project's largest gap is expert human review. We welcome people who understand the relevant subsystems and can
+examine the code, question its assumptions, and identify what the tests have missed.
 
-### How a change is validated
+Changes must be validated before acceptance: on the host where the logic can be tested independently, on the Fruit
+Jam whenever hardware behavior is affected, and under QEMU where it models the relevant hardware.
 
-1. **Prediction first.** Before a test runs, we write down what it should show, and what result would prove the
-   change wrong. Both go in the test's record, so the result can't be reinterpreted afterwards.
-2. **Negative control.** The test runs first without the change and must show the bug. A test that passes either
-   way proves nothing, and whenever the test harness changes, the unpatched run is repeated.
-3. **Before and after.** The same test runs on the kernel without the change and with it, one test per boot, on
-   the board and, where it models the hardware, under QEMU.
-4. **The exact form that ships.** What is tested is byte for byte what is released or sent upstream, on the base
-   it applies to.
-5. **Adversarial review.** Kernel changes, and anything sent to mainline Linux, get a separate review kept apart
-   from the work it checks, which tries to break the change and each claim made for it. Its findings are fixed
-   and the affected tests are run again.
-6. **Measured, not specified.** A hardware claim is measured on the board, or marked as a hypothesis that names
-   the measurement that will settle it.
-7. **A safe way back.** Every board test names how the board returns to a known image before it starts, and ends
-   by restoring that image and checking its checksum.
-8. **The record is kept.** Predictions, logs and results are kept unchanged; a correction is added as a dated note,
-   never by rewriting the result.
+### How changes are validated
 
-This catches a great deal, but it is not a substitute for an expert's eye: tests show what a change does, not
-whether it is the change an expert would have written.
+1. **Prediction first.** Before running a test, record the expected outcome and the result that would disprove the
+   claim being tested. These criteria remain part of the record.
+2. **A meaningful baseline.** For a bug fix, first run the reproducer without the fix and demonstrate the failure.
+   Repeat that negative control whenever the test harness changes. For new features and optimizations, establish a
+   baseline and explicit acceptance criteria. Tests that pass both before and after remain useful as regression
+   checks.
+3. **Before and after.** Run the same test against the kernel without the change and with it. Board and QEMU
+   comparisons use one test per boot, with QEMU results limited to the hardware it actually models.
+4. **The exact version that ships.** Test the patch or source revision intended for merge, release, or upstream
+   submission on its intended base. Record the revision, configuration, and tested artifact. Released binaries must
+   match the tested artifacts byte for byte. Changes after validation require the affected checks to be repeated.
+5. **Adversarial review.** Kernel changes and submissions to mainline Linux receive a separate review, kept apart
+   from the implementation work, that attempts to break the code and challenge its supporting claims. Findings are
+   addressed, and affected tests are repeated. This review may itself use AI; the record must identify how it was
+   performed.
+6. **Measured hardware claims.** Support hardware claims with measurements from the board. Otherwise, label them as
+   hypotheses and identify the measurement needed to resolve them.
+7. **A safe way back.** Before each board test, document how to restore a known image. End the test by restoring
+   that image and verifying its checksum.
+8. **Preserved evidence.** Keep predictions, logs, and results unchanged. Add corrections as dated notes rather than
+   rewriting the original record.
 
-If you have concerns about AI-written code, the most useful thing you can do with them is review it:
+Tests establish behavior under the conditions exercised. Expert review can uncover missing cases, faulty
+assumptions, unnecessary complexity, and better designs.
 
-- point out code that is wrong, unclear or larger than it needs to be, and say why;
-- send a better fix, a test, or a correction to the documentation;
-- tell us where the evidence for a claim is too thin.
+Useful contributions include:
 
-Human review and human contributions are welcome in every part of the project. See [CONTRIBUTING.md](CONTRIBUTING.md).
+- identifying incorrect, unclear, or unnecessarily complicated code and explaining the problem;
+- submitting fixes, tests, or documentation corrections;
+- identifying claims whose supporting evidence is insufficient.
+
+A clear defect report is valuable on its own. You do not need to provide replacement code to raise a technical
+concern.
+
+Human review and contributions are welcome throughout the project. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Critics are welcome
 
-Even the strongest critics of AI-written code are welcome here, as long as they follow this code of conduct and
-work toward the same goal: a viable Linux for the Adafruit Fruit Jam.
+Even the strongest critics of AI-written code are welcome here, provided they follow this code of conduct and work
+toward the same goal: a viable Linux for the Adafruit Fruit Jam.
 
-A critic is often the person best placed to improve the project. The way to replace AI-written code is to send
-better code: a contribution that passes the same validation and shows, in numbers, that it is better. Smaller,
-faster, uses less memory, fixes a case the old code missed, or is simpler to review with the same test results.
-Human contributions that prove themselves that way replace the AI-written code they improve on.
+Specific criticism helps us improve. Better implementations are welcome regardless of who or what wrote the existing
+code. Improvements may include lower memory use, faster execution, smaller code, corrected behavior, broader test
+coverage, or clearer design.
+
+Contributions are evaluated under the same validation standards. Support performance claims with measurements,
+correctness claims with evidence, and maintainability claims with a clear technical explanation. A human
+contribution that measurably improves on AI-written code replaces it: that is how critics can reduce the project's
+reliance on AI.
 
 ## Not a soapbox
 
-This repository is not a place for opinion or politics. The only thing that counts here is substance: what makes
-a viable Linux for the Adafruit Fruit Jam. Issues, comments and pull requests about anything else will be closed.
+This repository is not a soapbox for opinion or politics. The only considerations of merit are substance: building,
+testing, documenting, and improving a viable Linux for the Adafruit Fruit Jam. General arguments about AI, political
+debates, and personal disputes are outside its scope.
+
+Comments whose sole purpose is to object to the use of AI will be closed or moderated. Specific technical criticism
+of AI-written code is encouraged.
 
 ## How we work together
 
-- Keep discussion technical: code, measurements, evidence.
-- Make criticism specific: name the file, line, test or claim, say what is wrong with it, and, where you can,
-  what would fix it. "This is AI slop", or any objection to AI-written code as a category, is not a criticism
-  of the work, however it is worded.
-- Be patient with questions; not everyone here is a programmer.
-- No harassment, insults or personal attacks.
+- Ground technical discussion in code, measurements, evidence, and clear reasoning.
+- Make criticism specific. Identify the file, line, test, behavior, or claim at issue and explain the concern.
+  Suggest a remedy where you can.
+- Explain defects rather than applying labels such as "AI slop." A label alone gives contributors nothing they can
+  investigate or fix.
+- Be patient with questions and differing levels of experience.
+- Do not harass, insult, or personally attack others.
 
-Comments whose only point is that AI should not have been used will be closed, so the discussion stays on the
-project. Technical criticism of AI-written code is not that: it is exactly what we are asking for.
+Maintainers decide what is on topic and how these rules are applied. They may close discussions or pull requests,
+remove comments, or restrict participation when necessary. These are project moderation decisions and do not require
+continued debate.
 
-The maintainers decide what is on topic. Closing an issue, a comment or a pull request under these rules is a
-decision about the project, not a judgement of the person, and it does not have to be argued. Repeating a closed
-point, or reopening it in another place, counts as the same comment.
+Repeating a closed argument elsewhere without new technical evidence may be treated as a continuation of the same
+discussion. New evidence about a technical issue remains welcome.
 
 ## Contact
 
-Raise conduct concerns with the project owner, Brad Hawthorne, at brad@sim.vu.
+Raise conduct concerns with the project owner, Brad Hawthorne, at [brad@sim.vu](mailto:brad@sim.vu).
