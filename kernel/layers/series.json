@@ -5,28 +5,28 @@
       "name": "01-nommu-mremap-vma-tree",
       "group": "mainline fix",
       "what": "NOMMU do_mremap() keeps the VMA tree in step with vm_end: a use-after-free in mainline",
-      "upstream": "a fix, to linux-mm, cc stable",
+      "upstream": "sent to linux-mm 2026-11-21; on review, Hajime Tazaki carries the fix in his no-MMU work, and this layer is carried until it lands",
       "owned": []
     },
     {
       "name": "02-nommu-rlimit-as",
       "group": "mainline fix",
       "what": "NOMMU mmap: a range is never mapped twice in one mm's maple tree (a VMA leak), a second private mapping in one mm is a copy no other mapping shares, two regions may start at the same address (an unprivileged BUG() in add_nommu_region()), total_vm counts the mm's VMAs exactly, and RLIMIT_AS is enforced",
-      "upstream": "a series of four, to linux-mm, after the mremap fix (layer 01); the first two cc stable",
+      "upstream": "held, not sent as patches (2026-11-24)",
       "owned": []
     },
     {
       "name": "03-arm-xip-etext",
       "group": "mainline fix",
       "what": "an XIP kernel ends _etext with the text, as vmlinux.lds.S does: hardened usercopy took the read-only data for kernel text, and the first getdents() of a libfs directory (ls /dev, ls /proc) ended in BUG()",
-      "upstream": "a fix, to linux-arm-kernel (RMK), cc stable",
+      "upstream": "sent to linux-arm-kernel (RMK) 2026-11-24, cc stable",
       "owned": []
     },
     {
       "name": "04-rp2350-soc",
       "group": "layer 1",
       "what": "the RP2350 SoC on v7-M: Kconfig, the machine, TIMER0, the NVIC's priority bits, the Armv8-M stack limit, atomics without the exclusive monitor",
-      "upstream": "the platform series (RFC v1)",
+      "upstream": "the platform series (RFC v1); its CONTROL.FPCA and EXTEXCLALL fixes were sent ahead of it, to linux-arm-kernel 2026-11-24",
       "owned": [
         "arch/arm/boot/dts/fruitjam-minimal.dts",
         "arch/arm/mach-fruitjam/Kconfig",

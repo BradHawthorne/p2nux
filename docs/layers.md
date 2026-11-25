@@ -36,10 +36,10 @@ with the Images named there.
 
 | Layer | What | Upstream as |
 | --- | --- | --- |
-| 01-nommu-mremap-vma-tree | `do_mremap()` on no-MMU changes `vm_end` without updating the VMA tree: a use-after-free reachable from user space, present in mainline since v6.1; the stale range is public on linux-mm since July 2026 | a fix to linux-mm, cc stable |
-| 02-nommu-rlimit-as | no-MMU mmap: one range never mapped twice in an mm, a second private mapping is an unshared copy, two regions may share a start (an unprivileged `BUG()`), `total_vm` exact, `RLIMIT_AS` enforced | a series of four, to linux-mm, after 01; the first two cc stable |
-| 03-arm-xip-etext | an XIP kernel ends `_etext` with the text, as `vmlinux.lds.S` does, so hardened usercopy no longer takes the read-only data for kernel text | a fix, to linux-arm-kernel (RMK), cc stable |
-| 04-rp2350-soc | the SoC on v7-M: Kconfig, the machine, TIMER0, the NVIC's priority bits, the Armv8-M stack limit, the Cortex-M33's ACTLR.EXTEXCLALL cleared at boot | the platform series |
+| 01-nommu-mremap-vma-tree | `do_mremap()` on no-MMU changes `vm_end` without updating the VMA tree: a use-after-free reachable from user space, present in mainline since v6.1; the stale range is public on linux-mm since July 2026 | sent to linux-mm 2026-11-21; on review, Hajime Tazaki carries the fix in his no-MMU work, and this layer is carried until it lands |
+| 02-nommu-rlimit-as | no-MMU mmap: one range never mapped twice in an mm, a second private mapping is an unshared copy, two regions may share a start (an unprivileged `BUG()`), `total_vm` exact, `RLIMIT_AS` enforced | held, not sent as patches (2026-11-24) |
+| 03-arm-xip-etext | an XIP kernel ends `_etext` with the text, as `vmlinux.lds.S` does, so hardened usercopy no longer takes the read-only data for kernel text | sent to linux-arm-kernel (RMK) 2026-11-24, cc stable |
+| 04-rp2350-soc | the SoC on v7-M: Kconfig, the machine, TIMER0, the NVIC's priority bits, the Armv8-M stack limit, the Cortex-M33's ACTLR.EXTEXCLALL cleared at boot | the platform series; its CONTROL.FPCA and EXTEXCLALL fixes sent ahead of it, to linux-arm-kernel 2026-11-24 |
 | 05-rp2350-udc | the RP2350 USB device controller in the gadget framework; with `g_serial` it is the console, since the bench has no UART link | the platform series, its console patch |
 
 ### The checklist
