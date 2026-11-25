@@ -8,8 +8,33 @@
   ],
   "files": [
     {
-      "source": "kernel/files/arch/arm/boot/dts/fruitjam-minimal.dts",
-      "destination": "arch/arm/boot/dts/fruitjam-minimal.dts",
+      "source": "kernel/files/Documentation/devicetree/bindings/arm/raspberrypi,rp2350.yaml",
+      "destination": "Documentation/devicetree/bindings/arm/raspberrypi,rp2350.yaml",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/Documentation/devicetree/bindings/timer/raspberrypi,rp2350-timer.yaml",
+      "destination": "Documentation/devicetree/bindings/timer/raspberrypi,rp2350-timer.yaml",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/Documentation/devicetree/bindings/usb/raspberrypi,rp2350-usbd.yaml",
+      "destination": "Documentation/devicetree/bindings/usb/raspberrypi,rp2350-usbd.yaml",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/arch/arm/boot/dts/raspberrypi/Makefile",
+      "destination": "arch/arm/boot/dts/raspberrypi/Makefile",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/arch/arm/boot/dts/raspberrypi/rp2350-adafruit-fruit-jam.dts",
+      "destination": "arch/arm/boot/dts/raspberrypi/rp2350-adafruit-fruit-jam.dts",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/arch/arm/boot/dts/raspberrypi/rp2350.dtsi",
+      "destination": "arch/arm/boot/dts/raspberrypi/rp2350.dtsi",
       "mode": "0644"
     },
     {

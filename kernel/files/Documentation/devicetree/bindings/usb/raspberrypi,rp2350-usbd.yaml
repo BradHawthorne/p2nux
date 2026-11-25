@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+# Copyright (C) 2026 Brad Hawthorne
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/usb/raspberrypi,rp2350-usbd.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Raspberry Pi RP2350 USB controller in device mode
+
+maintainers:
+  - Brad Hawthorne <brad@sim.vu>
+
+description:
+  The RP2350's full-speed USB controller as a device, with its endpoint
+  buffers in a 4 KiB dual-port RAM.
+
+properties:
+  compatible:
+    const: raspberrypi,rp2350-usbd
+
+  reg:
+    items:
+      - description: controller registers
+      - description: dual-port RAM
+
+  reg-names:
+    items:
+      - const: regs
+      - const: dpram
+
+  interrupts:
+    maxItems: 1
+
+required:
+  - compatible
+  - reg
+  - reg-names
+  - interrupts
+
+additionalProperties: false
+
+examples:
+  - |
+    usb@50110000 {
+        compatible = "raspberrypi,rp2350-usbd";
+        reg = <0x50110000 0x10000>, <0x50100000 0x1000>;
+        reg-names = "regs", "dpram";
+        interrupts = <14>;
+    };

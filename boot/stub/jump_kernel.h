@@ -10,7 +10,7 @@
 void p2nux_jump_kernel(uint32_t kernel, uint32_t initrd_addr, uint32_t initrd_bytes) __attribute__((noreturn));
 
 /* The boot's timeline. TIMER0's microseconds since the reset at the end of each phase, in the order of
- * /chosen's "p2nux,boot-timeline" (kernel/dts/fruitjam-minimal.dts), which the jump writes them into; the kernel's
+ * /chosen's "p2nux,boot-timeline" (boot/stub/fruitjam-stub.dts), which the jump writes them into; the kernel's
  * clock is the same counter, and /proc/fjboot reports both. */
 enum p2nux_phase {
     P2NUX_PHASE_MAIN,       /* main() entered: the boot ROM and the SDK's runtime done */

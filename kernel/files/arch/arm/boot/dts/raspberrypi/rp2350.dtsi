@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: (GPL-2.0-only OR MIT)
+// Copyright (C) 2026 Brad Hawthorne
+/*
+ * Raspberry Pi RP2350, its Cortex-M33 cores in Arm mode. Interrupt numbers are
+ * the RP2350 datasheet's (section 3.2, table 95).
+ */
+
+#include "../armv7-m.dtsi"
+
+/ {
+	#address-cells = <1>;
+	#size-cells = <1>;
+
+	/* clk_peri, the UARTs' clock, as the boot loader sets it */
+	uartclk: uartclk {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+	};
+
+	/* clk_sys, as the boot loader sets it */
+	sysclk: sysclk {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-output-names = "clk_sys";
+	};
+
+	soc {
+		uart0: serial@40070000 {
+			compatible = "arm,pl011", "arm,primecell";
+			reg = <0x40070000 0x1000>;
+			interrupts = <33>;
+			clocks = <&uartclk>, <&uartclk>;
+			clock-names = "uartclk", "apb_pclk";
+			status = "disabled";
+		};
+
+		uart1: serial@40078000 {
+			compatible = "arm,pl011", "arm,primecell";
+			reg = <0x40078000 0x1000>;
+			interrupts = <34>;
+			clocks = <&uartclk>, <&uartclk>;
+			clock-names = "uartclk", "apb_pclk";
+			status = "disabled";
+		};
+
+		timer0: timer@400b0000 {
+			compatible = "raspberrypi,rp2350-timer";
+			reg = <0x400b0000 0x4000>;
+			interrupts = <0>;
+			clock-frequency = <1000000>;
+		};
+
+		usbd: usb@50110000 {
+			compatible = "raspberrypi,rp2350-usbd";
+			reg = <0x50110000 0x10000>, <0x50100000 0x1000>;
+			reg-names = "regs", "dpram";
+			interrupts = <14>;
+			status = "disabled";
+		};
+	};
+};
+
+&nvic {
+	arm,num-irq-priority-bits = <4>;
+};

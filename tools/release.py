@@ -48,7 +48,7 @@ FLASH_END = 0x11000000                  # P2NUX_FLASH_END
 IMAGE_IN_PLACE = 0x80000000             # P2NUX_IMAGE_IN_PLACE
 IMAGE_MIN = 64                          # P2NUX_IMAGE_MIN
 IMAGE_MAX = USERLAND_ADDR - IMAGE_ADDR - 4      # P2NUX_IMAGE_MAX is the smaller of this and the PSRAM room
-USERLAND_MAX = 4 * 1024 * 1024          # fruitjam-minimal.dts, userland@10900004
+USERLAND_MAX = 4 * 1024 * 1024          # boot/stub/fruitjam-stub.dts, userland@10900004
 IMAGE_DEF_START = 0xFFFFDED3
 IMAGE_DEF_SCAN = 4096
 

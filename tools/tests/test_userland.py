@@ -42,7 +42,7 @@ class Framing(unittest.TestCase):
     def test_the_slot_is_the_stubs_and_the_map_the_device_trees(self):
         stub = (REPO / "boot/stub/boot_map.h").read_text()
         self.assertIn(f"#define P2NUX_FLASH_INITRD_ADDR {userland.SLOT_ADDR:#010x}u", stub)
-        dts = (REPO / "kernel/files/arch/arm/boot/dts/fruitjam-minimal.dts").read_text()
+        dts = (REPO / "boot/stub/fruitjam-stub.dts").read_text()
         self.assertIn(f"reg = <{userland.SLOT_ADDR + 4:#010x} {userland.MAP_BYTES:#010x}>;", dts)
         self.assertIn("root=mtd:userland rootfstype=romfs init=/init", dts)
 

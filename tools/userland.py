@@ -11,7 +11,7 @@ userspace/fdpic/check.py again here (init asks for an 8 KiB stack, the shell app
 slot unchecked. The tree is laid out as LAYOUT below and made a romfs by tools/romfs.py; the slot is the boot stub's
 (boot/stub/boot_map.h, P2NUX_FLASH_INITRD_ADDR, 0x10900000): a little-endian length word, then the romfs padded to
 whole words. The kernel reads the romfs through the device tree's MTD map of the slot's payload
-(fruitjam-minimal.dts, userland@10900004), which is 4 MiB, so the romfs is at most that. The stub sees "-rom1fs-"
+(boot/stub/fruitjam-stub.dts, userland@10900004), which is 4 MiB, so the romfs is at most that. The stub sees "-rom1fs-"
 and leaves it in place as the root; nothing is copied. The manifest lists every path with its kind, mode, size and sha256, and the slot's own hash.
 
     python3 tools/uf2.py write userland.uf2 0x10900000:SLOT

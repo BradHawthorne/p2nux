@@ -1,0 +1,5 @@
+ARM: dts: raspberrypi: Add RP2350 and the Adafruit Fruit Jam
+
+Add a dtsi for the RP2350: the NVIC and SysTick from armv7-m.dtsi,
+TIMER0, both PL011 UARTs and the USB device controller. Add the
+Adafruit Fruit Jam on it, with 8 MiB of PSRAM.

@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+# Copyright (C) 2026 Brad Hawthorne
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/arm/raspberrypi,rp2350.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Raspberry Pi RP2350 based boards
+
+maintainers:
+  - Brad Hawthorne <brad@sim.vu>
+
+properties:
+  $nodename:
+    const: "/"
+  compatible:
+    items:
+      - enum:
+          - adafruit,fruit-jam
+      - const: raspberrypi,rp2350
+
+additionalProperties: true
+
+...

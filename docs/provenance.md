@@ -55,8 +55,8 @@ Layer 06, item 5).
 | `drivers/usb/gadget/udc/udc-rp2350.c` | The buffer- and endpoint-control defines had the names, values and order of the pico-sdk's `usb_dpram.h`, and comments naming the SDK as their source. | Distilled from the datasheet's device-mode tables (12.7.3.7.2-4, Tables 1303-1305): names of ours, each bit cited. |
 | | "1200-baud touch", "TinyUSB's controller state" | Interfaces: what a host does, and the state the boot stub leaves. Kept. |
 | `drivers/usb/gadget/udc/rp2350_udc_dbuf.h` | "(TinyUSB's shape)" | An idea credited; no text in common. Kept. |
-| `arch/arm/boot/dts/fruitjam-minimal.dts` | Interrupt numbers cited to the pico-sdk's `intctrl.h`. | Cited to the datasheet (3.2, Table 95). |
-| | The NVIC and SysTick nodes repeat Linux's `armv7-m.dtsi`. | Same project and licence. Open: `#include` it when the DTS is split ([layers.md](layers.md), item 5). |
+| `arch/arm/boot/dts/fruitjam-minimal.dts` (now `raspberrypi/rp2350.dtsi`, the board's `.dts` and `boot/stub/fruitjam-stub.dts`) | Interrupt numbers cited to the pico-sdk's `intctrl.h`. | Cited to the datasheet (3.2, Table 95). |
+| | The NVIC and SysTick nodes repeat Linux's `armv7-m.dtsi`. | `rp2350.dtsi` includes it (2026-11-25). |
 | `arch/arm/mach-fruitjam/rp2350.c` | The restart and watchdog paths keep the pico-sdk's conventions (scratch register 4, the watchdog's non-reboot value) and call the boot ROM's reboot. | Interfaces with the SDK-built boot stub and the ROM, written here. Kept. |
 | `arch/arm/mach-fruitjam/fruitjam.c` | No match. Its header described life signs that layer 1 does not have. | The comment corrected. |
 | `04-rp2350-soc.patch` | `select HAVE_ARCH_PFN_VALID if MMU \|\| !ARM_SINGLE_ARMV7M` is also jserv/cortexm-linux's patch 0011, Jim Huang's. | One form. Kept, his analysis credited: Arm's `pfn_valid()` walks memblock on every call, about 12% of the code blocks run at boot as he measured it under QEMU. |

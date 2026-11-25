@@ -60,7 +60,8 @@ register header is tested against the datasheet's text, `pdftotext -layout` of t
 the test then fails the text's pin, and says so).
 
 Kernel paths are those of a layer-1 tree ([kernel.md](kernel.md): `create`, or `create --upto 05-rp2350-udc`);
-MACH is `arch/arm/mach-fruitjam`, the DTS `arch/arm/boot/dts/fruitjam-minimal.dts`, and the config
+MACH is `arch/arm/mach-fruitjam`, the board's DTS `arch/arm/boot/dts/raspberrypi/rp2350-adafruit-fruit-jam.dts` (the stub's,
+`boot/stub/fruitjam-stub.dts`, includes it), and the config
 `kernel/identities/rp2350-layer1.config`. The registers are those of the RP2350 datasheet build that
 [boot/stub/rp2350-datasheet.pin.json](../boot/stub/rp2350-datasheet.pin.json) pins.
 

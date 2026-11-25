@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+# Copyright (C) 2026 Brad Hawthorne
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/timer/raspberrypi,rp2350-timer.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Raspberry Pi RP2350 timer
+
+maintainers:
+  - Brad Hawthorne <brad@sim.vu>
+
+description:
+  A 64-bit counter that counts the tick the boot loader set up, with four
+  32-bit alarms, each with its own interrupt.
+
+properties:
+  compatible:
+    const: raspberrypi,rp2350-timer
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    minItems: 1
+    items:
+      - description: alarm 0
+      - description: alarm 1
+      - description: alarm 2
+      - description: alarm 3
+
+  clock-frequency:
+    description: The rate of the tick the counter counts, in Hz.
+
+required:
+  - compatible
+  - reg
+  - interrupts
+  - clock-frequency
+
+additionalProperties: false
+
+examples:
+  - |
+    timer@400b0000 {
+        compatible = "raspberrypi,rp2350-timer";
+        reg = <0x400b0000 0x4000>;
+        interrupts = <0>;
+        clock-frequency = <1000000>;
+    };

@@ -1,5 +1,0 @@
-ARM: dts: Add the Adafruit Fruit Jam
-
-A device tree for the board: its memory, the NVIC and SysTick, TIMER0
-and the clocks, both PL011 UARTs and the USB device controller, with
-nodes for the blocks later patches drive.

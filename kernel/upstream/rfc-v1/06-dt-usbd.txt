@@ -1,0 +1,4 @@
+dt-bindings: usb: Add Raspberry Pi RP2350 USB device controller
+
+The RP2350 has a full-speed USB controller whose endpoint buffers are
+in a 4 KiB dual-port RAM. Describe it in device mode.

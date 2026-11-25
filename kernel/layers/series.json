@@ -28,7 +28,12 @@
       "what": "the RP2350 SoC on v7-M: Kconfig, the machine, TIMER0, the NVIC's priority bits, the Armv8-M stack limit, atomics without the exclusive monitor",
       "upstream": "the platform series (RFC v1); its CONTROL.FPCA and EXTEXCLALL fixes were sent ahead of it, to linux-arm-kernel 2026-11-24",
       "owned": [
-        "arch/arm/boot/dts/fruitjam-minimal.dts",
+        "Documentation/devicetree/bindings/arm/raspberrypi,rp2350.yaml",
+        "Documentation/devicetree/bindings/timer/raspberrypi,rp2350-timer.yaml",
+        "Documentation/devicetree/bindings/usb/raspberrypi,rp2350-usbd.yaml",
+        "arch/arm/boot/dts/raspberrypi/Makefile",
+        "arch/arm/boot/dts/raspberrypi/rp2350-adafruit-fruit-jam.dts",
+        "arch/arm/boot/dts/raspberrypi/rp2350.dtsi",
         "arch/arm/mach-fruitjam/Makefile",
         "arch/arm/mach-fruitjam/fruitjam.c",
         "arch/arm/mach-fruitjam/rp2350.h",

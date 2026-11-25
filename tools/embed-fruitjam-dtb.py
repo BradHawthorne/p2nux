@@ -10,14 +10,25 @@ stub writes digests over; `p2nux,slot-linux,initrd-start` and `-end` are renamed
 userland slot holds a cpio; `p2nux,boot-timeline` holds the stub's phase times. The DTB must fit the stub's
 4096-byte handoff buffer.
 
-  embed-fruitjam-dtb.py DTS HEADER           write HEADER from DTS
-  embed-fruitjam-dtb.py DTS HEADER --check   exit 1 if HEADER is not what DTS gives
+The DTS includes the board's (kernel/files/arch/arm/boot/dts/raspberrypi/), which includes Linux's armv7-m.dtsi:
+it is taken from the pinned kernel.org archive (kernel/tree/linux-*.pin.json), or from an extracted tree with
+--kernel. The DTS goes through cpp as the kernel's dtc rule runs it, then dtc.
+
+  embed-fruitjam-dtb.py DTS HEADER [--kernel DIR]           write HEADER from DTS
+  embed-fruitjam-dtb.py DTS HEADER [--kernel DIR] --check   exit 1 if HEADER is not what DTS gives
 """
 import argparse
+import importlib.util
+import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+BOARD_DTS = REPO / "kernel/files/arch/arm/boot/dts/raspberrypi"
+ARMV7M = "arch/arm/boot/dts/armv7-m.dtsi"
 
 FDT_BEGIN_NODE, FDT_END_NODE, FDT_PROP, FDT_NOP, FDT_END = 1, 2, 3, 4, 9
 SLOT, SEED = "p2nux,slot-rng-seed", "rng-seed"
@@ -130,8 +141,37 @@ def render(dtb: bytearray) -> str:
     return "\n".join(lines) + "\n"
 
 
-def compile_dts(dts: Path, dtc: str = "dtc") -> bytearray:
-    run = subprocess.run([dtc, "-I", "dts", "-O", "dtb", "-o", "-", str(dts)], capture_output=True)
+def armv7m_dtsi(kernel=None) -> bytes:
+    """Linux's armv7-m.dtsi: from an extracted tree, or from the pinned archive once its sha256 is checked."""
+    if kernel is not None:
+        return (Path(kernel) / ARMV7M).read_bytes()
+    spec = importlib.util.spec_from_file_location("kernel_tree", REPO / "tools/kernel-tree.py")
+    kt = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(kt)
+    pin = kt.load(REPO / kt.pin_rel())
+    archive = kt.checked_archive(pin)
+    member = f"linux-{pin['version']}/{ARMV7M}"
+    run = subprocess.run(["tar", "-xOf", str(archive), member], capture_output=True)
+    if run.returncode or not run.stdout:
+        raise ValueError(f"no {member} in {archive}")
+    return run.stdout
+
+
+def include_dir(dest: Path, armv7m: bytes) -> Path:
+    """DEST laid out as arch/arm/boot/dts: armv7-m.dtsi and this repository's raspberrypi/ directory."""
+    (dest / "armv7-m.dtsi").write_bytes(armv7m)
+    shutil.copytree(BOARD_DTS, dest / "raspberrypi")
+    return dest
+
+
+def compile_dts(dts: Path, armv7m: bytes, dtc: str = "dtc", cpp: str = "cpp") -> bytearray:
+    with tempfile.TemporaryDirectory() as tmp:
+        inc = include_dir(Path(tmp), armv7m)
+        pre = subprocess.run([cpp, "-nostdinc", "-I", str(inc), "-undef", "-D__DTS__", "-x", "assembler-with-cpp",
+                              str(dts)], capture_output=True)
+        if pre.returncode:
+            raise ValueError(f"cpp failed: {pre.stderr.decode(errors='replace').strip()[:600]}")
+        run = subprocess.run([dtc, "-I", "dts", "-O", "dtb", "-o", "-", "-"], input=pre.stdout, capture_output=True)
     if run.returncode:
         raise ValueError(f"dtc failed: {run.stderr.decode(errors='replace').strip()[:600]}")
     return bytearray(run.stdout)
@@ -142,10 +182,12 @@ def main():
     parser.add_argument("dts", type=Path)
     parser.add_argument("header", type=Path)
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--kernel", type=Path, help="an extracted kernel tree, in place of the pinned archive")
     parser.add_argument("--dtc", default="dtc")
+    parser.add_argument("--cpp", default="cpp")
     args = parser.parse_args()
     try:
-        dtb = compile_dts(args.dts, args.dtc)
+        dtb = compile_dts(args.dts, armv7m_dtsi(args.kernel), args.dtc, args.cpp)
         content = render(dtb)
     except (OSError, ValueError) as error:
         parser.exit(1, f"DTB embedding refused: {error}\n")

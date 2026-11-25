@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: (GPL-2.0-only OR MIT)
+// Copyright (C) 2026 Brad Hawthorne
+/dts-v1/;
+
+#include "rp2350.dtsi"
+
+/ {
+	model = "Adafruit Fruit Jam";
+	compatible = "adafruit,fruit-jam", "raspberrypi,rp2350";
+
+	aliases {
+		serial0 = &uart0;
+		serial1 = &uart1;
+	};
+
+	chosen {
+		stdout-path = "serial0:3000000n8";
+	};
+
+	/* the 8 MiB PSRAM on QMI chip select 1 */
+	memory@11000000 {
+		device_type = "memory";
+		reg = <0x11000000 0x00800000>;
+	};
+};
+
+&sysclk {
+	clock-frequency = <324000000>;
+};
+
+&systick {
+	clock-frequency = <1000000>;
+	status = "okay";
+};
+
+&uartclk {
+	clock-frequency = <324000000>;
+};
+
+/* GPIO44 TX, GPIO45 RX */
+&uart0 {
+	status = "okay";
+};
+
+/* the ESP32-C6's UART: GPIO8 TX, GPIO9 RX */
+&uart1 {
+	status = "okay";
+};
+
+&usbd {
+	status = "okay";
+};

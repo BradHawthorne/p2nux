@@ -1,0 +1,4 @@
+dt-bindings: timer: Add Raspberry Pi RP2350 timer
+
+The RP2350's timer is a 64-bit counter of the chip's tick, with four
+alarms, each with its own interrupt.

@@ -61,10 +61,12 @@ with the Images named there.
    `arch/arm/mm/pmsa-v8.c`.
 4. **The standard subsystem.** Met: the UDC, the clocksource and clockevent, the PL011.
 5. **Description by device tree.** The UDC and TIMER0 take their registers from the device tree. Open: `rp2350.c`
-   still names the watchdog, ticks, PSM and ACCESSCTRL blocks by address (3 `*_BASE` defines). Also open: the DTS
-   is one board file (`fruitjam-minimal.dts`), to be split into `rp2350.dtsi` and the board's `.dts`, with a YAML
-   binding for each `raspberrypi,rp2350-*` compatible and a registered vendor prefix in place of `p2nux,`
-   properties.
+   still names the watchdog, ticks, PSM and ACCESSCTRL blocks by address (3 `*_BASE` defines). Met (2026-11-25):
+   the device tree is hardware only, `raspberrypi/rp2350.dtsi` on mainline's `armv7-m.dtsi` and the board's
+   `rp2350-adafruit-fruit-jam.dts`, with YAML bindings for the timer, the UDC and the board; `dtbs_check` and
+   `dt_binding_check` pass. The boot stub's own DTS (`boot/stub/fruitjam-stub.dts`, ours) includes the board's and
+   adds /chosen's slots and bootargs, ramoops, the userland map, and the devices no public driver binds. Open:
+   `rp2350.c` and the SD driver find clk_sys by the path `/sysclk`, not by a `clocks` phandle.
 6. **Instruments.** Open: the UDC's development build has a `/proc/fjudc` control (the re-arm switch), to move to
    debugfs.
 7. **Profiles and lab code.** Met (2026-11-25): the `CONFIG_FRUITJAM_DEV` paths (the BOOTSEL and hang restarts,

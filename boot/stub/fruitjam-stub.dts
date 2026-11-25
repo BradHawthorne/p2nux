@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: (GPL-2.0-only OR MIT)
+// Copyright (C) 2026 Brad Hawthorne
+/*
+ * The device tree the boot stub hands the kernel: the board's, plus the stub's slots in /chosen, the userland
+ * slot, pstore's ramoops, and the devices only this project's drivers bind. tools/embed-fruitjam-dtb.py compiles
+ * it into fruitjam_minimal_dtb.h.
+ */
+
+#include "raspberrypi/rp2350-adafruit-fruit-jam.dts"
+
+/ {
+	chosen {
+		bootargs = "earlycon=pl011,0x40070000,3000000n8 console=ttyAMA0,3000000n8 root=mtd:userland rootfstype=romfs init=/init";
+		/* A slot for the boot seed: the stub writes "rng-seed" here only after a good TRNG collection */
+		p2nux,slot-rng-seed = [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+				       00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00];
+		/* The Image slot's SHA-256, written by the stub at boot; zeros mean not measured */
+		p2nux,image-sha256 = [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+				      00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00];
+		/* The userland slot: the stub renames these to linux,initrd-* only when the slot holds a cpio */
+		p2nux,slot-linux,initrd-start = <0>;
+		p2nux,slot-linux,initrd-end = <0>;
+		p2nux,initrd-sha256 = [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+				       00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00];
+		/* The stub's phase times, TIMER0 microseconds since reset, written by the stub */
+		p2nux,boot-timeline = <0 0 0 0 0 0 0 0>;
+	};
+
+	/* pstore's ramoops: the console mirrored into SRAM a watchdog reset leaves alone */
+	reserved-memory {
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges;
+
+		ramoops@2007bc00 {
+			compatible = "ramoops";
+			reg = <0x2007bc00 0x400>;
+			console-size = <0x400>;
+			no-map;
+		};
+	};
+
+	/* The userland slot's romfs, read in place: the root (root=mtd:userland); the map is its first 4 MiB */
+	userland@10900004 {
+		compatible = "mtd-rom";
+		reg = <0x10900004 0x00400000>;
+		bank-width = <4>;
+		linux,mtd-name = "userland";
+	};
+};
+
+&{/soc} {
+	hstx: hstx@400c0000 {
+		compatible = "raspberrypi,rp2350-hstx";
+		reg = <0x400c0000 0x100>, <0x50600000 0x8>;
+		reg-names = "ctrl", "fifo";
+		interrupts = <10>; /* DMA_IRQ_0: the scanout's frame interrupt */
+	};
+
+	/* The scanout keeps DMA_IRQ_0 */
+	sdma: sdma@50000000 {
+		compatible = "fruitjam,sd-dma";
+		reg = <0x50000000 0x480>;
+		interrupts = <11>; /* DMA_IRQ_1: a CMD18 block's completion */
+	};
+
+	/* the TRNG, a source for the kernel's hwrng, woken by its interrupt */
+	trng: rng@400f0000 {
+		compatible = "raspberrypi,rp2350-trng";
+		reg = <0x400f0000 0x200>;
+		interrupts = <39>; /* TRNG_IRQ: EHR_VALID and the tests' errors */
+	};
+
+	/* POWMAN's always-on timer: the real-time clock, kept while the power is held */
+	rtc: rtc@40100000 {
+		compatible = "raspberrypi,rp2350-aon-timer";
+		reg = <0x40100000 0x100>;
+	};
+};

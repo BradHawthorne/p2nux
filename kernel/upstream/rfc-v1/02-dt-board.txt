@@ -1,0 +1,5 @@
+dt-bindings: arm: Add Raspberry Pi RP2350 boards
+
+The RP2350 is a Raspberry Pi microcontroller with two Cortex-M33 cores.
+Add a binding for boards built on it, starting with the Adafruit Fruit
+Jam.

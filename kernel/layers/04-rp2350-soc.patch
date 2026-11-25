@@ -71,6 +71,18 @@ index 573813ef5e77a00050a7b4fa5802f276bc0c4958..99e0c26244a1adde749e14cc4e566aa1
  machine-$(CONFIG_ARCH_GEMINI)		+= gemini
  machine-$(CONFIG_ARCH_HIGHBANK)		+= highbank
  machine-$(CONFIG_ARCH_HISI)		+= hisi
+diff --git a/arch/arm/boot/dts/Makefile b/arch/arm/boot/dts/Makefile
+index 28fba538d552051983b1a34606bdc2d8873cf171..7c14b4de57c25fc1c3890dd0315937cd10bc4715 100644
+--- a/arch/arm/boot/dts/Makefile
++++ b/arch/arm/boot/dts/Makefile
+@@ -25,6 +25,7 @@ subdir-y += nuvoton
+ subdir-y += nvidia
+ subdir-y += nxp
+ subdir-y += qcom
++subdir-y += raspberrypi
+ subdir-y += realtek
+ subdir-y += renesas
+ subdir-y += rockchip
 diff --git a/arch/arm/include/asm/v7m.h b/arch/arm/include/asm/v7m.h
 index 4512f7e1918f0000266aeeacd0ca26f3d7d1e684..505f75deeea9529c8e315beacf5be89a83ea5d3d 100644
 --- a/arch/arm/include/asm/v7m.h
