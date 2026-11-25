@@ -1,19 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 Brad Hawthorne
 /*
- * wlan0 and /dev/c6ctl: the Fruit Jam's ESP32-C6, running c6-nic, as a frame NIC to Linux's own stack. The C6 is
- * the station (it scans, joins and keeps the link); Linux sees Ethernet frames on wlan0 and owns everything above
- * them (ARP, IP, DHCP by a user program). /dev/c6ctl carries c6-nic's commands to it and its replies and events back,
- * one per read() or write(), untouched; only the link events are read here, to move wlan0's carrier.
- *
- * At boot the driver looks for c6-nic on the link for up to five seconds (the C6 may still be booting) and registers
- * wlan0, with the C6's MAC address, and /dev/c6ctl when it answers. A C6 running other firmware is left alone after
- * that look: nothing is registered.
- *
- * The link runs while anyone uses it, wlan0 up or /dev/c6ctl open, and is closed when the last user goes: an idle
- * board drives no SPI. One thread owns the link. Each turn, under the link lock, it sends what waits (a command
- * first, then wlan0's frames) for as many receive buffers as the C6's counters say are armed, then reads every frame
- * the counters say is queued, the registers again before each. With nothing to move it sleeps up to a millisecond.
+ * wlan0 and /dev/c6ctl: the Fruit Jam's ESP32-C6, running c6-nic, as a frame NIC. The C6 is the station;
+ * Linux sees Ethernet frames on wlan0, and /dev/c6ctl passes c6-nic's commands and replies through. The
+ * link runs only while wlan0 is up or /dev/c6ctl is open, driven by one thread under the link lock.
  */
 #define pr_fmt(fmt) "fruitjam-c6: " fmt
 
@@ -67,11 +57,7 @@ static struct c6nic {
 	int last_ret;
 } nic;
 
-/*
- * The command handoff: c6ctl_write() fills nic.cmd and then publishes its length with a release; the link thread
- * reads the length with an acquire before it reads nic.cmd, and publishes 0 once the frame is built from it, so the
- * buffer is never written while a frame is being built from it.
- */
+/* c6ctl_write() publishes the length with release; the link thread reads it with acquire, then clears it */
 static unsigned int cmd_pending(void)
 {
 	return smp_load_acquire(&nic.cmd_len);	/* pairs with cmd_publish(): nic.cmd is whole once this is seen */

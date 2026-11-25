@@ -1,9 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* Copyright (C) 2026 Brad Hawthorne */
-/*
- * The link engine (fruitjam_c6_link.c) as the network driver (fruitjam_c6_nic.c) uses it. Every call but
- * fj_c6_ready() is made with the driver's link lock held.
- */
+/* The link engine's calls, all but fj_c6_ready() under the driver's link lock */
 #ifndef FRUITJAM_C6_H
 #define FRUITJAM_C6_H
 

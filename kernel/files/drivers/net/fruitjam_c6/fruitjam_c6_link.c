@@ -1,16 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 Brad Hawthorne
-/*
- * The C6 link's engine: PIO2's state machine 2 as a one-bit SPI-HD master to the ESP32-C6, the data phases past
- * eight bytes by DMA channels 14 and 15, CS and READY on SIO (fruitjam_c6_hw.h). Every call but fj_c6_ready() is
- * made with the driver's link lock held (fruitjam_c6_nic.c), so one transaction is on the wires at a time.
- *
- * The engine sets up what it uses itself and owns nothing it did not set up: fj_c6_acquire() takes PIO2, the DMA,
- * IO_BANK0 and PADS_BANK0 out of reset if a boot loader left them in it (never into reset), sets PIO2's GPIO window
- * to GPIO16-47 unless another state machine already runs in the other window, and refuses state machine 2 and DMA
- * channels 14 and 15 if they are already running. fj_c6_open() saves the five pins' functions and pads and takes
- * them; fj_c6_close() gives them back as they were.
- */
+/* The C6 link engine: SPI-HD master on PIO2 SM2 and DMA; takes nothing in use, restores the pins */
 #define pr_fmt(fmt) "fruitjam-c6: " fmt
 
 #include <linux/delay.h>
@@ -97,11 +87,7 @@ static int xfer_byte(u8 out, u8 *in)
 	return 0;
 }
 
-/*
- * N data bytes by DMA, a byte a transfer (a byte written to TXF lands in all four lanes, so in the top byte the
- * program pulls; RXF's low byte is the one read back): RX armed first, then TX; done when RX has taken the last
- * byte. Bounded by four times the wire time at 1 MHz plus a millisecond; on the bound both channels are aborted.
- */
+/* N bytes by DMA, RX armed before TX; bounded by four times the wire time plus 1 ms, then aborted */
 static int xfer_dma(const u8 *out, u8 *in, int n)
 {
 	u64 until = ktime_get_ns() + 4ull * n * 8 * 1000 + NSEC_PER_MSEC;
@@ -149,10 +135,7 @@ int fj_c6_xfer(u8 cmd, u32 addr, const u8 *out, u8 *in, int n)
 	return ret;
 }
 
-/*
- * c6-nic's registers: the whole block read twice in a row and taken only when the two agree; -EIO when four tries
- * never agreed, -EPROTO when they agreed on something without the magic.
- */
+/* The register block, read twice and taken when both agree: -EIO after four tries, -EPROTO without magic */
 int fj_c6_regs(struct fj_nic_regs *r)
 {
 	u8 a[FJ_NIC_REGS_BYTES], b[FJ_NIC_REGS_BYTES];
@@ -205,10 +188,7 @@ static void give_pins(void)
 	}
 }
 
-/*
- * The program loaded, the pins taken and the state machine started, SCK at FJ_C6_DIV256; MISO bypasses PIO2's input
- * synchronizer (its two-cycle delay is a quarter of a bit at 18 MHz).
- */
+/* Load the program, take the pins, start at FJ_C6_DIV256; MISO bypasses the input synchronizer */
 int fj_c6_open(void)
 {
 	unsigned int k;

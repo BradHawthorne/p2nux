@@ -1,15 +1,8 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* Copyright (C) 2026 Brad Hawthorne */
 /*
- * The Fruit Jam's ESP32-C6 link wiring and the RP2350 blocks the link engine (fruitjam_c6_link.c) drives: a one-bit
- * SPI master in mode 3 on PIO2's state machine 2 (instruction slots 20-22), its data phases moved by DMA channels 14
- * and 15, SIO for chip select and READY. SCK is GPIO30, MOSI GPIO31, MISO GPIO28 (all in PIO2's GPIO16-47 window),
- * CS GPIO46 and READY GPIO3. Register offsets and fields are the RP2350 datasheet's (PIO chapter 11, DMA 12.6, GPIO
- * 9, resets 7.5).
- *
- * The PIO program, one bit every four system clocks (SCK = clk_sys / (4 * clkdiv)), autopull and autopush at 8 bits,
- * MSB first, so a byte written to TXF's top byte crosses both ways and lands in RXF's low byte. SCK is inverted at
- * the pad, so it idles high: the program's side 0 is the pad's 1.
+ * The ESP32-C6 link: a one-bit SPI master (mode 3) on PIO2 SM2, DMA channels 14 and 15, CS and READY on SIO.
+ * SCK GPIO30 (inverted at the pad, so it idles high), MOSI GPIO31, MISO GPIO28, CS GPIO46, READY GPIO3.
  *
  *	.side_set 1
  *	.wrap_target

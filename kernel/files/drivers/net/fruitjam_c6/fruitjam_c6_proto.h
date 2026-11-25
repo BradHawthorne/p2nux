@@ -1,20 +1,10 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* Copyright (C) 2026 Brad Hawthorne */
 /*
- * The C6 link's contract, the RP2350's side: c6-nic's shared registers and frames over the ESP32-C6's SPI-HD slave,
- * version 1. Pure: no I/O, no allocation.
- *
- * Transactions: a command byte, an address byte (and a dummy byte for the buffer and DMA commands), then the data.
- * The registers are a 52-byte block read with RDBUF at address 0; a frame goes to the C6 as WRDMA ended by WR_END,
- * and comes from it as RDDMA ended by INT0.
- *
- * Ownership is in the counters, never in an interrupt: the host may send a frame while rx_armed > rx_frames + errors,
- * and read one while tx_ready > tx_frames. The counters run from the C6's boot and wrap at 2^32.
- *
- * A frame is a 4-byte header (u16 payload length, little-endian; u8 type; u8 sequence), the payload, zero padding to
- * a multiple of 4. DATA is one Ethernet II frame without FCS, both ways; CMD goes to the C6 (u8 op, u8 tag, the op's
- * fields), REPLY (u8 op, u8 tag, i16 status, fields) and EVENT (u8 event, fields) come back. The commands and their
- * replies pass through /dev/c6ctl untouched: the kernel reads only the link events.
+ * The C6 link's contract, version 1, the RP2350's side; pure. Registers: a 52-byte block (RDBUF at 0). Frames:
+ * to the C6 by WRDMA + WR_END, from it by RDDMA + INT0; a 4-byte header (u16 length LE, u8 type, u8 sequence),
+ * the payload, padding to 4. Ownership is in the counters (wrapping at 2^32), never in an interrupt: send while
+ * rx_armed > rx_frames + errors, read while tx_ready > tx_frames.
  */
 #ifndef FRUITJAM_C6_PROTO_H
 #define FRUITJAM_C6_PROTO_H
