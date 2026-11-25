@@ -77,7 +77,7 @@ MACH is `arch/arm/mach-fruitjam`, the DTS `arch/arm/boot/dts/fruitjam-minimal.dt
 | nothing both enabled and pending: every NVIC line disabled (ICER) and cleared (ICPR), SysTick off, ICSR.PENDSVSET = PENDSTSET = 0, NMI_MASK0/1 = 0, no fault pending | from the jump an exception would take the stub's table, and from `proc-v7m.S:124` the kernel's, which holds only the SVC's entry until `.data` is copied; the kernel unmasks for the boot SVC (`proc-v7m.S:151`). The NVIC driver disables every line but clears no pending bit, so a line left pending fires once when its driver enables it. Nothing in layer 1 starts SysTick, whose vector is `__invalid_entry` | shell, dump |
 | SAU off (ENABLE = 0, ALLNS = 0), NVIC_ITNS0/1 = 0, AIRCR.BFHFNMINS = 0: their reset values, which the stub writes again; AIRCR.PRIGROUP at most 6 (the stub writes 0) | layer 1 is all Secure, and a line targeted Non-secure would vector through an unset Non-secure table; an IRQ must preempt the kernel running in its SVC handler, or the tick never comes | timer, dump |
 | MPU off | `CONFIG_ARM_MPU` is not set | dump |
-| CCR.UNALIGN_TRP = 0, SCR.SLEEPDEEP = SCR.SLEEPONEXIT = 0, SHCSR nothing active or pending | the kernel keeps their other bits and idles on `wfi`. Its C is built with `-mno-unaligned-access` (`arch/arm/Makefile:34`), but `get_user` and `put_user` read and write through a program's pointer with a plain LDR or STR (`asm/uaccess.h`), and programs make unaligned accesses of their own. UNALIGN_TRP = 1 makes each one a UsageFault (datasheet 3.7.4.3.2), which layer 1 does not handle (`entry-v7m.S:184`) | shell, timer, dump |
+| CCR.UNALIGN_TRP = 0, SCR.SLEEPDEEP = SCR.SLEEPONEXIT = 0, SHCSR nothing active or pending | the kernel keeps their other bits and idles on `wfi`. Its C is built with `-mno-unaligned-access` (`arch/arm/Makefile:34`), but `get_user` and `put_user` read and write through a program's pointer with a plain LDR or STR (`asm/uaccess.h`), and programs make unaligned accesses of their own. UNALIGN_TRP = 1 makes each one a UsageFault (datasheet 3.7.4.3.2), which layer 1 does not handle (`entry-v7m.S:174`) | shell, timer, dump |
 
 The kernel does not rely on these; the stub sets them for their own sake:
 
@@ -85,7 +85,7 @@ The kernel does not rely on these; the stub sets them for their own sake:
   off, their reset values (datasheet 3.6). Layer 1 is soft-float (`-msoft-float`, no `CONFIG_VFP`) and never
   touches CPACR. The SDK turns all three on today. With them off, a program's instruction for one of them is a NOCP
   UsageFault (datasheet 3.7.4.8.1). Layer 1 has no handler for it: the UsageFault vector is `__invalid_entry`
-  (`entry-v7m.S:184`), which prints `Unhandled exception` and spins with interrupts masked until the watchdog resets
+  (`entry-v7m.S:174`), which prints `Unhandled exception` and spins with interrupts masked until the watchdog resets
   the board. A later layer handles a program's faults as signals. With them on, as today, a program's FP instructions
   run, but the kernel saves no FP registers, so programs share them. Measured on the board 2026-11-11 under the
   reference stub (CPACR 0x00f0c303 at the kernel's first machine hook): a program's `vmov` to and from `s0`, its

@@ -86,21 +86,15 @@ index 4512f7e1918f0000266aeeacd0ca26f3d7d1e684..505f75deeea9529c8e315beacf5be89a
  
  #define V7M_SCB_CPUID			0x00
 diff --git a/arch/arm/kernel/entry-v7m.S b/arch/arm/kernel/entry-v7m.S
-index 52bacf07ba16da2534ae40e83d1fa4ace6b0ec6f..65769ac52d7b8091c83d55955ee616d7c274f400 100644
+index 52bacf07ba16da2534ae40e83d1fa4ace6b0ec6f..d3f185805d704f36ce319bbd0175cd8ccd0f9622 100644
 --- a/arch/arm/kernel/entry-v7m.S
 +++ b/arch/arm/kernel/entry-v7m.S
-@@ -40,6 +40,18 @@ __irq_entry:
+@@ -40,6 +40,12 @@ __irq_entry:
  	@ Invoke the IRQ handler
  	@
  	mov	r0, sp
 +#ifdef CONFIG_ARMV8M_STACK_LIMIT
-+	@ The floor moves with the stack. MSPLIM is cleared before sp leaves the stack
-+	@ the interrupt arrived on and set to the IRQ stack's floor (irq_stack_limit: the stack may
-+	@ be smaller than THREAD_SIZE), where sp is now whether it switched or was already there;
-+	@ the floor it had is kept and given back at the exit. Interrupts are masked from
-+	@ v7m_exception_entry to the cpsie below, so nothing runs between a clear and its set. r3
-+	@ and ip are free here (restored by the ldmia at the exit). MRS and MSR have no assembler
-+	@ name for MSPLIM at -march=armv7-m: SYSm 0x0a, MSR's mask 0b10.
++	@ MSPLIM follows sp: cleared before the switch, the IRQ stack's floor after it
 +	.inst.w	0xf3ef830a		@ mrs r3, msplim
 +	mov	ip, #0
 +	.inst.w	0xf38c880a		@ msr msplim, ip
@@ -108,7 +102,7 @@ index 52bacf07ba16da2534ae40e83d1fa4ace6b0ec6f..65769ac52d7b8091c83d55955ee616d7
  	ldr_this_cpu sp, irq_stack_ptr, r1, r2
  
  	@
-@@ -49,14 +61,28 @@ __irq_entry:
+@@ -49,14 +55,28 @@ __irq_entry:
  	subs	r2, sp, r0		@ SP above bottom of IRQ stack?
  	rsbscs	r2, r2, #THREAD_SIZE	@ ... and below the top?
  	movcs	sp, r0
@@ -116,7 +110,7 @@ index 52bacf07ba16da2534ae40e83d1fa4ace6b0ec6f..65769ac52d7b8091c83d55955ee616d7
 +	ldr_this_cpu ip, irq_stack_limit, r1, r2
 +	.inst.w	0xf38c880a		@ msr msplim, ip
  
-+	push	{r0, r3, ip, lr}	@ preserve LR, original SP and its floor (ip pads to 8 bytes)
++	push	{r0, r3, ip, lr}	@ preserve LR, original SP and its floor
 +#else
  	push	{r0, lr}		@ preserve LR and original SP
 +#endif
@@ -129,7 +123,7 @@ index 52bacf07ba16da2534ae40e83d1fa4ace6b0ec6f..65769ac52d7b8091c83d55955ee616d7
 +	mov	ip, #0
 +	.inst.w	0xf38c880a		@ msr msplim, ip
 +	mov	sp, r0
-+	.inst.w	0xf383880a		@ msr msplim, r3: back on the stack the interrupt arrived on, its floor again
++	.inst.w	0xf383880a		@ msr msplim, r3
 +#else
  	pop	{r0, lr}
  	mov	sp, r0
@@ -137,16 +131,12 @@ index 52bacf07ba16da2534ae40e83d1fa4ace6b0ec6f..65769ac52d7b8091c83d55955ee616d7
  
  	@
  	@ Check for any pending work if returning to user
-@@ -119,7 +145,21 @@ ENTRY(__switch_to)
+@@ -119,7 +139,17 @@ ENTRY(__switch_to)
  	mov	r1, r6
  	ldmia	r4, {r4 - r12, lr}	@ Load all regs saved previously
  	set_current r1, r2
 +#ifdef CONFIG_ARMV8M_STACK_LIMIT
-+	@ The kernel stack's own base is its limit (MSPLIM, ARMv8-M). Cleared before the
-+	@ stack moves and set after it: a push below the base is then a UsageFault (STKOF), taken
-+	@ before a byte below the base is written. Stacks are THREAD_SIZE (8 KiB)
-+	@ aligned, so the base is the new sp with its low 13 bits cleared. gas at -march=armv7-m has
-+	@ no name for MSPLIM: .inst.w is MSR, mask 0b10, SYSm 0x0a, Rn r3 (free here).
++	@ MSPLIM follows sp: cleared before the switch, the new stack's base after it
 +	mov	r3, #0
 +	.inst.w	0xf383880a		@ msr msplim, r3
 +#endif
@@ -160,7 +150,7 @@ index 52bacf07ba16da2534ae40e83d1fa4ace6b0ec6f..65769ac52d7b8091c83d55955ee616d7
  	.fnend
  ENDPROC(__switch_to)
 diff --git a/arch/arm/kernel/irq.c b/arch/arm/kernel/irq.c
-index e1993e28a9ecfd80b55b2677253ac582467e6c14..4db3322629c37cb1e76c6742171dd9b74570118b 100644
+index e1993e28a9ecfd80b55b2677253ac582467e6c14..bac959cbd8ce0e570bf3afc5e1310565547282af 100644
 --- a/arch/arm/kernel/irq.c
 +++ b/arch/arm/kernel/irq.c
 @@ -50,6 +50,10 @@ unsigned long irq_err_count;
@@ -168,7 +158,7 @@ index e1993e28a9ecfd80b55b2677253ac582467e6c14..4db3322629c37cb1e76c6742171dd9b7
  
  asmlinkage DEFINE_PER_CPU_READ_MOSTLY(u8 *, irq_stack_ptr);
 +#ifdef CONFIG_ARMV8M_STACK_LIMIT
-+/* the IRQ stack's floor, which the stack guard (MSPLIM) takes on the switch to it: the stack may be smaller than THREAD_SIZE */
++/* the IRQ stack's lowest address, for MSPLIM */
 +asmlinkage DEFINE_PER_CPU_READ_MOSTLY(u8 *, irq_stack_limit);
 +#endif
  
@@ -185,29 +175,27 @@ index e1993e28a9ecfd80b55b2677253ac582467e6c14..4db3322629c37cb1e76c6742171dd9b7
  }
  
 diff --git a/arch/arm/lib/call_with_stack.S b/arch/arm/lib/call_with_stack.S
-index 5030d4e8d1267ee006880a61cdaeae7dc154f695..b2791a8b5f5a494742918f4867bf99e47fb1f4b7 100644
+index 5030d4e8d1267ee006880a61cdaeae7dc154f695..b73dcd82e0b988f72d68cb8febdab5b19011c8cb 100644
 --- a/arch/arm/lib/call_with_stack.S
 +++ b/arch/arm/lib/call_with_stack.S
-@@ -32,8 +32,26 @@ UNWIND( .save	{fpreg, lr}	)
+@@ -32,8 +32,24 @@ UNWIND( .save	{fpreg, lr}	)
  	push	{fpreg, lr}
  UNWIND( .setfp	fpreg, sp	)
  	mov	fpreg, sp
 +#endif
 +#ifdef CONFIG_ARMV8M_STACK_LIMIT
-+	@ The floor moves with the stack (MSPLIM, entry-v7m.S has the story): cleared
-+	@ before sp leaves this stack, set to the base of the one it lands on. r3 and ip are free, fn
-+	@ takes r0 only; the one caller here, do_softirq_own_stack, runs with interrupts off.
++	@ MSPLIM follows sp, as in entry-v7m.S
 +	mov	r3, #0
 +	.inst.w	0xf383880a		@ msr msplim, r3
  #endif
  	mov	sp, r2
 +#ifdef CONFIG_ARMV8M_STACK_LIMIT
 +	ldr_this_cpu r3, irq_stack_ptr, r3, ip
-+	cmp	r3, r2			@ this CPU's IRQ stack, which may be smaller than THREAD_SIZE:
++	cmp	r3, r2			@ the IRQ stack:
 +	bne	1f
 +	ldr_this_cpu r3, irq_stack_limit, r3, ip	@ its own floor
 +	b	2f
-+1:	sub	r3, r2, #1		@ any other: r2 is its top, so round from one below to its THREAD_SIZE base
++1:	sub	r3, r2, #1		@ any other: the THREAD_SIZE base below its top
 +	lsr	r3, r3, #(PAGE_SHIFT + THREAD_SIZE_ORDER)
 +	lsl	r3, r3, #(PAGE_SHIFT + THREAD_SIZE_ORDER)
 +2:	.inst.w	0xf383880a		@ msr msplim, r3
@@ -215,7 +203,7 @@ index 5030d4e8d1267ee006880a61cdaeae7dc154f695..b2791a8b5f5a494742918f4867bf99e4
  	mov	r2, r0
  	mov	r0, r1
  
-@@ -42,7 +60,16 @@ UNWIND( .setfp	fpreg, sp	)
+@@ -42,7 +58,16 @@ UNWIND( .setfp	fpreg, sp	)
  #if defined(CONFIG_UNWINDER_FRAME_POINTER) && defined(CONFIG_CC_IS_GCC)
  	ldmdb	fp, {fp, sp, pc}
  #else
@@ -232,44 +220,6 @@ index 5030d4e8d1267ee006880a61cdaeae7dc154f695..b2791a8b5f5a494742918f4867bf99e4
  	pop	{fpreg, pc}
  UNWIND( .fnend			)
  #endif
-diff --git a/arch/arm/mm/nommu.c b/arch/arm/mm/nommu.c
-index 040ea43cce32e4cbc6155a67f8cf61c9bb3445b5..7ae750720f7cffbf78a9874f9af9f1b1062a7243 100644
---- a/arch/arm/mm/nommu.c
-+++ b/arch/arm/mm/nommu.c
-@@ -104,6 +104,12 @@ void __init arm_mm_memblock_reserve(void)
- 
- static void __init adjust_lowmem_bounds_mpu(void)
- {
-+	/*
-+	 * Without CONFIG_ARM_MPU these PMSA helpers are not linked.
-+	 * On V7-M, read_cpuid_ext(MMFR0) hits a non-existent SCB offset
-+	 * (0xe000ed50) and HardFaults — Fruit Jam sticky after parse_early.
-+	 */
-+#ifdef CONFIG_ARM_MPU
- 	unsigned long pmsa = read_cpuid_ext(CPUID_EXT_MMFR0) & MMFR0_PMSA;
- 
- 	switch (pmsa) {
-@@ -116,10 +122,12 @@ static void __init adjust_lowmem_bounds_mpu(void)
- 	default:
- 		break;
- 	}
-+#endif
- }
- 
- static void __init mpu_setup(void)
- {
-+#ifdef CONFIG_ARM_MPU
- 	unsigned long pmsa = read_cpuid_ext(CPUID_EXT_MMFR0) & MMFR0_PMSA;
- 
- 	switch (pmsa) {
-@@ -132,6 +140,7 @@ static void __init mpu_setup(void)
- 	default:
- 		break;
- 	}
-+#endif
- }
- 
- void __init adjust_lowmem_bounds(void)
 diff --git a/arch/arm/mm/proc-v7m.S b/arch/arm/mm/proc-v7m.S
 index d4675603593bb4611e1acb4188fe368187b9f14d..7d830fa5bf867b96d969cad74a249ceecba3277d 100644
 --- a/arch/arm/mm/proc-v7m.S

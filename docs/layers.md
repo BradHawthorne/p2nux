@@ -47,7 +47,7 @@ with the Images named there.
 1. **Layer.** 01-02 are fixes any no-MMU Linux wants and 03 one any ARM XIP kernel with hardened usercopy wants,
    sent before the platform. 04-05 are layer 1.
 2. **Shared kernel files.** 03 changes `arch/arm/kernel/vmlinux-xip.lds.S` (its own section, below). 04 changes `arch/arm/Kconfig` and `Makefile`, `asm/v7m.h`,
-   `entry-v7m.S`, `irq.c`, `call_with_stack.S`, `mm/nommu.c`, `proc-v7m.S`, `irq-nvic.c` and the clocksource
+   `entry-v7m.S`, `irq.c`, `call_with_stack.S`, `proc-v7m.S`, `irq-nvic.c` and the clocksource
    Makefile. Each is one of:
    - the Armv8-M Mainline main stack limit (MSPLIM; no layer sets PSPLIM) in the entry code, the IRQ stack and
      `call_with_stack`: a feature of every v8-M Mainline core, offered as generic;

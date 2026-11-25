@@ -52,29 +52,23 @@ index b36cf0cfd4a765088d96b8e8c92cde42e3d47fb0..f3239c876dcbac46284fa076f82af1f0
  obj-y		+= entry-armv.o
  endif
 diff --git a/arch/arm/kernel/entry-v7m.S b/arch/arm/kernel/entry-v7m.S
-index 65769ac52d7b8091c83d55955ee616d7c274f400..0d783f18b86998a27d629d37621dfeaa82c6cf92 100644
+index d3f185805d704f36ce319bbd0175cd8ccd0f9622..80058bbd035191117100ffde9f53cea1c8cc714b 100644
 --- a/arch/arm/kernel/entry-v7m.S
 +++ b/arch/arm/kernel/entry-v7m.S
-@@ -32,6 +32,86 @@ ENDPROC(__invalid_entry)
+@@ -32,6 +32,72 @@ ENDPROC(__invalid_entry)
  
  strerr:	.asciz	"\nUnhandled exception: IPSR = %08lx LR = %08lx\n"
  
 +	.align	2
 +__fault_entry:
 +	@
-+	@ HardFault, MemManage, BusFault and UsageFault (fault-v7m.c). r0-r3
-+	@ are free: v7m_exception_entry reloads them from the frame.
++	@ HardFault, MemManage, BusFault and UsageFault (fault-v7m.c)
 +	@
 +	tst	lr, #EXC_RET_STACK_MASK
 +	bne	1f
 +#ifdef CONFIG_ARMV8M_STACK_LIMIT
 +	@
-+	@ On the main stack, only a stack limit violation is handled, also
-+	@ when it escalated to HardFault (interrupts masked, or taken at an
-+	@ IRQ's priority). sp is just above MSPLIM with no room to rely on,
-+	@ so nothing may be pushed before sp moves to the overflow stack,
-+	@ with the limit cleared first. r0 and r1 carry sp and the limit to
-+	@ the report.
++	@ On the main stack only an overflow: move to the overflow stack before any push
 +	@
 +	ldr	r0, =BASEADDR_V7M_SCB
 +	ldr	r0, [r0, #V7M_SCB_CFSR]
@@ -94,11 +88,7 @@ index 65769ac52d7b8091c83d55955ee616d7c274f400..0d783f18b86998a27d629d37621dfeaa
 +#endif
 +
 +	@
-+	@ From user space: Thread mode, the process stack and a basic frame.
-+	@ After a stacking fault there is no frame at the task's sp: the entry
-+	@ reads v7m_no_frame in its place. Every exception the core left
-+	@ pending for the task goes with it: an SVC whose frame was not
-+	@ stacked, and the fault that the stacking fault was taken over.
++	@ From user space; after a stacking fault, v7m_no_frame stands in for the frame
 +	@
 +1:	and	r0, lr, #0x1c
 +	cmp	r0, #0x1c
@@ -122,11 +112,7 @@ index 65769ac52d7b8091c83d55955ee616d7c274f400..0d783f18b86998a27d629d37621dfeaa
 +	pop	{r4, lr}
 +
 +	@
-+	@ The signal, fatal or not, is acted on by PendSV on the way back to
-+	@ user space, at the kernel's own priority: this exception is at the
-+	@ IRQs' priority or above, so the kernel must not run on in it.
-+	@ PendSV tail-chains from the return before any Thread mode
-+	@ instruction; the barriers make the pending bit seen first.
++	@ PendSV delivers the signal on the way back to user space, at the kernel's priority
 +	@
 +	ldr	r1, =BASEADDR_V7M_SCB
 +	mov	r0, #V7M_SCB_ICSR_PENDSVSET
@@ -142,7 +128,7 @@ index 65769ac52d7b8091c83d55955ee616d7c274f400..0d783f18b86998a27d629d37621dfeaa
  	.align	2
  __irq_entry:
  	v7m_exception_entry
-@@ -178,10 +258,10 @@ ENTRY(vector_table)
+@@ -168,10 +234,10 @@ ENTRY(vector_table)
  	.long	0			@ 0 - Reset stack pointer
  	.long	__invalid_entry		@ 1 - Reset
  	.long	__invalid_entry		@ 2 - NMI
