@@ -31,10 +31,11 @@ pair of addresses or a date usually has. A commit's author and committer must be
 What is staged, or with --worktree would be, also carries no label of a record kept outside this repository: one to
 four letters, a dash of any kind or an underscore, and a number, in any case, unless LABELS_ALLOWED names it (a
 licence, a hash, an encoding or a standard); nor a step tag, one capital letter, a number and an optional small
-letter, before a colon. A reader cannot follow either, so what it says is written out where it is cited. History is
-not held to that: a label is not a secret, and it is not worth rewriting published commits for. Reports name the
-file, line and kind, never the matched value. A test fixture uses the placeholder `someone` (as in /home/someone/),
-an `example.invalid` address or the documentation addresses (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24).
+letter, before a colon, unless a hyphen joins it to a word, as in a part's name (Cortex-M33:). A reader cannot
+follow either, so what it says is written out where it is cited. History is not held to that: a label is not a
+secret, and it is not worth rewriting published commits for. Reports name the file, line and kind, never the matched
+value. A test fixture uses the placeholder `someone` (as in /home/someone/), an `example.invalid` address or the
+documentation addresses (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24).
 
 A datasheet's section number has an address's shape. One is taken as a section when every part is 1 to 31 and it is
 cited as one: after "datasheet", "section", "§", "Table" or "C11" on its line, inside parentheses, or listed beside a
@@ -98,7 +99,7 @@ LABEL = re.compile(rf"(?<![A-Za-z0-9_.{DASHES}])([A-Za-z]{{1,4}})[{DASHES}](\d+)
 # what the repository's own text has of that shape and is no record's label: licences, hashes, encodings, standards
 LABELS_ALLOWED = {"GPL", "LGPL", "AGPL", "BSD", "MIT", "SHA", "MD", "UTF", "CVE", "RFC", "ISO", "IEC"}
 LABELS_ALLOWED_EXACT = {"NON-8250"}    # Linux's Kconfig: "Non-8250 serial port support"
-STEP_TAG = re.compile(r"(?<![\w.])[A-Z]\d{1,2}[a-z]?:(?![\d/\\])")
+STEP_TAG = re.compile(r"(?<![\w.])(?<![A-Za-z]-)[A-Z]\d{1,2}[a-z]?:(?![\d/\\])")  # not a part name: Cortex-M33:
 PLACEHOLDER = "someone"
 HOME = re.compile(r"(?<![\w/])/home/([A-Za-z0-9_.-]+)(?![\w.-])|(?<![\w/])/Users/([A-Za-z0-9_.-]+)(?![\w.-])|"
                   r"/mnt/[a-z]/Users/([A-Za-z0-9_.-]+)|[A-Za-z]:[\\/]Users[\\/]([A-Za-z0-9_.-]+)")
