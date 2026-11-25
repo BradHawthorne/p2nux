@@ -2,12 +2,9 @@
 /*
  * Copyright (C) 2026 Brad Hawthorne
  *
- * The RP2350 USB device's double-buffer arithmetic, pure so the host can test it
- * (tools/tests/test_udc_dbuf.py).
- *
- * A buffer control word is two 16-bit halves: buffer 0 low, buffer 1 high. The controller writes each half's status
- * back with a 16-bit store, so software treats the word as two 16-bit registers (RP2350 datasheet 12.7.3.7.1, its
- * Note): a pair is armed by one 32-bit store only from idle; a re-arm is a 16-bit store of udc_dbuf_half().
+ * RP2350 USB device double-buffer arithmetic, pure so the host can test it. A buffer
+ * control word is two 16-bit halves the controller writes back with 16-bit stores
+ * (datasheet 12.7.3.7.1): a half is re-armed by a 16-bit store.
  */
 #ifndef RP2350_UDC_DBUF_H
 #define RP2350_UDC_DBUF_H
@@ -22,7 +19,7 @@ typedef uint16_t udc_dbuf_u16;
 typedef uint32_t udc_dbuf_u32;
 #endif
 
-/* The device's DPRAM: each bulk endpoint a 128-byte pair (buffer 1 at +64), the interrupt endpoint's one buffer. */
+/* DPRAM: each bulk endpoint a 128-byte pair (buffer 1 at +64), then the interrupt buffer */
 #define UDC_DBUF_IN_OFF		0x180u
 #define UDC_DBUF_INT_OFF	0x200u
 #define UDC_DBUF_OUT_OFF	0x240u
@@ -49,10 +46,7 @@ static inline udc_dbuf_u16 udc_dbuf_half(unsigned int len, unsigned int pid, uns
 	return (udc_dbuf_u16)h;
 }
 
-/*
- * The whole word: buffer 0's half low with pid0, buffer 1's high with the other PID; halves 1 arms buffer 0 only.
- * fresh (an arm from idle) resets the selector so the controller starts at buffer 0. An IN half is FULL.
- */
+/* The whole word: buffer 0 low with pid0, buffer 1 high; fresh resets the selector */
 static inline udc_dbuf_u32 udc_dbuf_ctrl(unsigned int len0, unsigned int len1, unsigned int pid0,
 					 unsigned int is_in, unsigned int halves, unsigned int fresh)
 {
@@ -77,11 +71,7 @@ static inline unsigned int udc_dbuf_len(udc_dbuf_u32 ctrl, unsigned int which)
 	return (ctrl >> (which ? 16 : 0)) & UDC_DBUF_LEN_MASK;
 }
 
-/*
- * The re-arm switch (dev): /proc/fjudc's "rearm=" line. half16 re-arms each half alone by a 16-bit store (the
- * design); word32 arms both halves only from idle, by one 32-bit store with the selector's reset (TinyUSB's
- * shape). Both are hypotheses until the bench measures their floors and ceilings.
- */
+/* The re-arm mode (/proc/fjudc "rearm="): half16 by 16-bit halves, word32 by one store from idle */
 #define UDC_REARM_HALF16	0
 #define UDC_REARM_WORD32	1
 

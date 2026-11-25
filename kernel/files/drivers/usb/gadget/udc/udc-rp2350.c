@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 Brad Hawthorne
-/*
- * Fruit Jam / RP2350B USB Device Controller — EP0 + bulk + INT.
- *
- * Fruit Jam / RP2350 only. The DPRAM is laid out as the RP2350 datasheet's device-mode
- * table has it (12.7.3.7.2, "DPSRAM layout"). No printk on probe path.
- */
+/* Fruit Jam / RP2350B USB device controller: EP0, bulk and interrupt endpoints */
 #define pr_fmt(fmt) "udc-rp2350: " fmt
 
 #include <linux/module.h>
@@ -67,12 +62,7 @@
 #define DPRAM_EP_BUF_CTRL_BASE		0x80	/* ep0..15 in/out */
 #define DPRAM_EP0_BUF_A			0x100
 #define DPRAM_EPX_DATA			0x180
-/*
- * The device's part of the 4 KiB DPRAM: its endpoints end at 0x2c0 (the bulk pairs and the interrupt buffer,
- * rp2350_udc_dbuf.h's UDC_DBUF_*). Above
- * it is staging for the USB host's DMA words (the USB host driver's DPRAM staging),
- * so the device zeroes and uses only this kilobyte.
- */
+/* The device's kilobyte of the DPRAM; above it is the USB host driver's staging */
 #define DPRAM_DEVICE_BYTES		0x400
 #define USB_BUFF_CPU_SHOULD_HANDLE	0x5c
 /* Buffer control (datasheet 12.7.3.7.4): buffer 0's half; buffer 1 has the high half. */
@@ -111,11 +101,7 @@ struct rp2350_ep {
 	bool			halted;
 	bool			stopped;
 	bool			zlp_sent;
-	/*
-	 * The bulk endpoints double-buffered (rp2350_udc_dbuf.h). armed: the halves the controller owns; held: OUT halves
-	 * received with no request to take them; arm_half: the half the next arm fills (the controller's selector
-	 * order); take_half: the next OUT half in arrival order; in_flight: IN bytes armed, not yet acknowledged.
-	 */
+	/* Bulk double-buffer state: halves armed and held, the next to arm and take, IN bytes in flight */
 	bool			dbuf;
 	u8			armed, held, arm_half, take_half, done_half;
 	u16			half_len[2];
@@ -155,15 +141,7 @@ struct rp2350_udc {
 	bool				line_coding;	/* EP0 OUT data is ACM line coding */
 };
 
-/*
- * Dev debugger path, the pico-sdk convention: a host that sets the ACM line
- * coding to 1200 baud asks for USB BOOTSEL, so reflashing needs no button.
- * Deferred so the control status stage completes before the restart.
- *
- * Both profiles call these two hooks and only their bodies differ, so the
- * interrupt path is the same size in prod and dev (their symbols compare equal).
- * noipa keeps GCC from inlining, cloning or dropping the prod calls.
- */
+/* Development builds: ACM line coding at 1200 baud reboots to BOOTSEL, after the status stage */
 #ifdef CONFIG_FRUITJAM_DEV
 #define RP2350_BOOTSEL_BAUD	1200
 
@@ -283,12 +261,7 @@ static void buf_ctrl_arm(struct rp2350_udc *udc, unsigned int hw_ep, bool is_in,
 	u32 off = ep_buf_ctrl_off(hw_ep, is_in);
 
 	ctrl |= BUF_CTRL_RESET_SEL; /* single buffer: reset selector to buffer 0 */
-	/*
-	 * RP2350's controller reads a buffer's control word twice and uses it only if both agree
-	 * (LINESTATE_TUNING.DEV_BUFF_CONTROL_DOUBLE_READ_FIX, on from reset), which "avoids the need to set the AVAILABLE
-	 * bit in the buffer control register separate to the rest of the buffer information" (datasheet 12.7.2.2.3):
-	 * one write, where the two-write handover cost a microsecond a packet (ndelay(250) is udelay(1) here).
-	 */
+	/* One write: the controller reads the control word twice (datasheet 12.7.2.2.3) */
 	if (udc->double_read) {
 		wmb();	/* the buffer's contents reach the DPRAM before the word that hands it over */
 		dpram_writel(udc, off, ctrl | BUF_CTRL_AVAILABLE);
@@ -301,17 +274,11 @@ static void buf_ctrl_arm(struct rp2350_udc *udc, unsigned int hw_ep, bool is_in,
 	dpram_writel(udc, off, ctrl | BUF_CTRL_AVAILABLE);
 }
 
-/*
- * Double-buffered bulk endpoints. The controller writes each half's
- * status back with a 16-bit store, so the word is two 16-bit registers (RP2350 datasheet 12.7.3.7.1, its Note): a pair
- * is armed by one 32-bit store only from idle, with the selector's reset; a half is re-armed alone by a 16-bit store.
- */
+/* Double-buffered bulk: a pair is armed by one 32-bit store from idle, a half by a 16-bit store */
 static void rp2350_done(struct rp2350_ep *ep, struct usb_request *req, int status);
 static struct usb_request *rp2350_first_request(struct rp2350_ep *ep);
 
-/*
- * Re-arm switch (dev and lab: /proc/fjudc, "rearm=half16|word32"); prod has no switch and re-arms by halves.
- */
+/* Development builds: the re-arm mode switch (/proc/fjudc) */
 #ifdef CONFIG_FRUITJAM_DEV
 static int rp2350_rearm_mode = UDC_REARM_HALF16;
 
@@ -481,19 +448,13 @@ static void dbuf_kick(struct rp2350_ep *ep)
 		return;
 	if (!ep->is_in)
 		dbuf_take(ep);
-	/* OUT halves stay armed while streaming with no request queued: a packet that lands is held (the contract);
-	 * from idle (enable, abort) nothing is armed until a request is queued */
+	/* While streaming, OUT halves stay armed and a packet with no request is held */
 	if (ep->halted || ep->stopped || ep->udc->stopping || (list_empty(&ep->queue) && (ep->is_in || (!ep->armed && !ep->held))))
 		return;
 	dbuf_fill(ep);
 }
 
-/*
- * One BUFF_STATUS bit: every armed half the controller has handed back (AVAILABLE clear), oldest first. The
- * controller takes the halves in the order they were armed, so `done_half` follows it. Neither
- * BUFF_CPU_SHOULD_HANDLE nor BUFF_STATUS being raised again for a second half (datasheet 12.7.3.8) is relied on:
- * both are hypotheses, unmeasured, and a half missed here wedged the trial's console (1d6d010e, 2026-10-12).
- */
+/* Every armed half handed back (AVAILABLE clear), oldest first, in arming order */
 static void dbuf_done(struct rp2350_udc *udc, struct rp2350_ep *ep, unsigned int bit)
 {
 	unsigned int n;
@@ -578,7 +539,7 @@ static int rp2350_hw_init(struct rp2350_udc *udc)
 
 	if (ret)
 		return ret;
-	/* out of reset: whether the controller reads a buffer's control twice (left at its reset value, datasheet 12.7.2.2) */
+	/* whether the controller reads a buffer's control twice (datasheet 12.7.2.2) */
 	udc->double_read = udc_readl(udc, USB_LINESTATE_TUNING) & USB_DEV_BUFF_CONTROL_DOUBLE_READ_FIX;
 	udc_writel(udc, USB_INTE, 0);
 	/* INTF is RW interrupt FORCE, not write-one-to-clear status. */
@@ -1217,10 +1178,7 @@ static void rp2350_handle_buff_status(struct rp2350_udc *udc)
 {
 	unsigned int pass;
 
-	/*
-	 * Both halves of a double-buffered endpoint can be done: "The cleared BUFF_STATUS bit will be set again, and
-	 * BUFF_CPU_SHOULD_HANDLE will change" (datasheet 12.7.3.8): read again until clear, one half per bit a pass.
-	 */
+	/* Both halves may be done: read BUFF_STATUS again until clear (datasheet 12.7.3.8) */
 	for (pass = 0; pass < 4; pass++) {
 		u32 st = udc_readl(udc, USB_BUFF_STATUS);
 
