@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 Brad Hawthorne
-/*
- * The RP2350's facts for the Fruit Jam machine: the restart through the watchdog and the
- * bootrom's BOOTSEL reboot, the watchdog, ACCESSCTRL, and the integer divide-by-zero trap. Nothing here depends on the
- * board's wiring; fruitjam.c is the machine.
- */
+/* RP2350: restart, watchdog, ACCESSCTRL and the divide-by-zero trap */
 #define pr_fmt(fmt) KBUILD_MODNAME ": " fmt
 
 #include <linux/export.h>
@@ -22,9 +18,7 @@
 #include <asm/v7m.h>
 #include "rp2350.h"
 
-/* asm/v7m.h names STKALIGN and the cache bits. DIV_0_TRP is CCR bit 4: set, SDIV and UDIV by zero
- * are a UsageFault. From userspace, fault-v7m.c maps that to SIGFPE / FPE_INTDIV.
- * From the kernel it stays fatal, so a kernel divide that relied on returning 0 would show in the board's tests. */
+/* CCR.DIV_0_TRP: SDIV and UDIV by zero are a UsageFault */
 #define RP2350_CCR_DIV_0_TRP	(1u << 4)
 
 void __init rp2350_div_trap(void)
@@ -44,16 +38,7 @@ void __init rp2350_div_trap(void)
 #define PSM_WDSEL             0x40018008ul
 #define PSM_WDSEL_ALL_BUT_OSC 0x01fffff3u /* every PSM block except ROSC/XOSC */
 
-/* The QMI PSRAM's size: the machine reads it from its boot loader's handoff at init_early (fruitjam.c). */
-/*
- * A delay counts the core's own cycles. DWT's CYCCNT runs at clk_sys, the device tree's /sysclk says at what
- * rate, and register_current_timer_delay() then gives udelay its cycles and calibrate_delay() the timer's lpj, so the
- * boot skips the calibrating loop it spent about 0.5 s on, and a delay is right at whatever clk_sys the
- * board is set to - a preset lpj would be wrong after the tuning pass. Without the node, or without a counter
- * (DWT_CTRL.NOCYCCNT, or one that does not move), the loop calibrates as before. Nothing writes CYCCNT: the dev and
- * lab benches only read it.
- */
-/* TIMER0's raw count, 1 MHz from the reset: the stub's time_us_32() and timer-rp2350's sched_clock read it too */
+/* TIMER0's raw count: 1 MHz since reset */
 #define RP2350_TIMER0_RAWL	((void __iomem *)0x400b0028ul)
 
 u32 rp2350_timer_us(void)
@@ -77,6 +62,7 @@ static struct delay_timer rp2350_cycle_timer = {
 	.read_current_timer = rp2350_read_cycles,
 };
 
+/* udelay() counts DWT cycles at the DT's /sysclk rate; without either, the loop calibrates */
 void __init rp2350_cycle_delay(void)
 {
 	struct device_node *np = of_find_node_by_path("/sysclk");
@@ -97,6 +83,7 @@ void __init rp2350_cycle_delay(void)
 	register_current_timer_delay(&rp2350_cycle_timer);
 }
 
+/* The QMI PSRAM's size, from the boot loader (fruitjam.c) */
 u32 rp2350_psram_bytes;
 EXPORT_SYMBOL_GPL(rp2350_psram_bytes);
 
@@ -106,13 +93,7 @@ EXPORT_SYMBOL_GPL(rp2350_psram_bytes);
 #define TICKS_WATCHDOG_CYCLES 0x34
 #define TICKS_ENABLE          1u
 
-/*
- * Dev restart commands (debugger path). Prod keeps an empty hook so
- * rp2350_restart is the same size in both profiles (their symbols compare equal);
- * noipa keeps the call.
- *   bootsel  pico-sdk rom_reset_usb_boot(0, 0) on RP2350 ARM: ROM reboot into USB BOOTSEL.
- *   hang     spin with interrupts off, to prove the watchdog -> BOOTSEL ladder.
- */
+/* Development builds: "bootsel" reboots to BOOTSEL through the ROM, "hang" tests the watchdog */
 static __attribute__((__noipa__)) void rp2350_restart_dev(const char *cmd)
 {
 #ifdef CONFIG_FRUITJAM_DEV
@@ -137,10 +118,7 @@ static __attribute__((__noipa__)) void rp2350_restart_dev(const char *cmd)
 #endif
 }
 
-/*
- * reboot(2). A normal restart mirrors pico-sdk watchdog_reboot(0, 0, 0): scratch4
- * cleared, so neither the ROM nor the stub's fault recorder claims this reset.
- */
+/* As pico-sdk watchdog_reboot(0, 0, 0): scratch4 cleared, so no one claims the reset */
 void rp2350_restart(enum reboot_mode mode, const char *cmd)
 {
 	void __iomem *wd = (void __iomem *)WATCHDOG_BASE;
@@ -155,14 +133,7 @@ void rp2350_restart(enum reboot_mode mode, const char *cmd)
 	writel((ctrl & ~WATCHDOG_CTRL_PAUSE) | WATCHDOG_CTRL_TRIGGER, wd);
 }
 
-/*
- * Every profile: a kernel that stops running timers for 8 s is reset by the watchdog. What the
- * reset becomes is the stub's: the dev stub (P2NUX_WATCHDOG_BOOTSEL) turns it into USB BOOTSEL,
- * so a hung image still reflashes without a button; the prod stub boots the Image again, so a
- * product comes back. Mirrors pico-sdk
- * watchdog_enable(8000, false): scratch4 holds WATCHDOG_NON_REBOOT_MAGIC, which
- * a restart (scratch4 = 0), a ROM reboot and a captured fault all overwrite.
- */
+/* Reset after 8 s without timers; scratch4 as pico-sdk watchdog_enable(8000, false) leaves it */
 #define WATCHDOG_NON_REBOOT_MAGIC 0x6ab73121u
 #define RP2350_WATCHDOG_US        8000000u	/* one watchdog tick per microsecond */
 
@@ -171,11 +142,7 @@ void rp2350_restart(enum reboot_mode mode, const char *cmd)
 static struct timer_list rp2350_watchdog;
 static unsigned long rp2350_panicked;	/* jiffies at the panic, or 0 */
 
-/*
- * A panic loops with timers still running (CONFIG_PANIC_TIMEOUT=0), so this
- * timer would pet the watchdog forever and the board would never come back.
- * Petting stops a grace period after the panic instead.
- */
+/* A panic keeps timers running: stop petting the watchdog a grace period after it */
 static void rp2350_watchdog_pet(struct timer_list *t)
 {
 	if (rp2350_panicked && time_after(jiffies, rp2350_panicked + RP2350_PANIC_GRACE))
@@ -213,16 +180,7 @@ static int __init rp2350_watchdog_init(void)
 }
 late_initcall(rp2350_watchdog_init);
 
-/*
- * Peripherals out of unprivileged reach. Programs run unprivileged, but the
- * RP2350's access-control reset values leave most blocks open to Secure unprivileged code: measured on
- * 2026-09-22, a program could read PIO0-2, HSTX, OTP, TIMER0, the pads, RESETS, USBCTRL, I2C0 and
- * SYSINFO, so it could have reprogrammed the display or the SD engine under the machine it ran
- * on. A program reaches hardware only through the owned device interfaces, so every peripheral row
- * loses its two unprivileged bits. Memory rows (ROM, XIP, SRAM) are not touched - programs live there -
- * and the DMA, debugger and core bits stay, so the engines' DMA and the probe keep their access. The
- * write carries the 0xacce password in its top half-word (datasheet 10.6).
- */
+/* Peripherals closed to unprivileged code; memory, DMA and debugger keep access (datasheet 10.6) */
 #define ACCESSCTRL_BASE          0x40060000ul
 #define ACCESSCTRL_PASSWORD      0xacce0000u
 #define ACCESSCTRL_NSU           (1u << 0)
@@ -230,15 +188,7 @@ late_initcall(rp2350_watchdog_init);
 #define ACCESSCTRL_FIRST_PERIPH  0x44u	/* DMA */
 #define ACCESSCTRL_LAST_PERIPH   0xe8u	/* XIP_AUX */
 
-/*
- * What the kernel writes here once is then made unchangeable. LOCK (offset 0) makes ACCESSCTRL ignore a
- * manager's writes until its next full reset, which every reset the kernel starts gives it: the restart and the
- * development watchdog select every PSM stage but the oscillators, ACCESSCTRL (stage 22) among them. Core 0's and
- * core 1's writes are locked out; the DMA's are from reset; the debugger's only in prod, so the bench's debugger stays
- * able to reconfigure access in dev and lab. FORCE_CORE_NS (offset 4) makes core 1's bus accesses Non-secure: the lab
- * starts it so, and it reaches no peripheral; a grant to it is written before LOCK. The
- * debugger's bit is a value, not a branch, so this function is the same in every profile (their symbols compare equal).
- */
+/* LOCK holds until the next reset; FORCE_CORE_NS makes core 1 Non-secure */
 #define ACCESSCTRL_LOCK          0x00u
 #define ACCESSCTRL_FORCE_CORE_NS 0x04u
 #define ACCESSCTRL_LOCK_CORE0    (1u << 0)
@@ -249,7 +199,7 @@ late_initcall(rp2350_watchdog_init);
 static const volatile u32 rp2350_access_lock = ACCESSCTRL_LOCK_CORE0 | ACCESSCTRL_LOCK_CORE1 |
 	(IS_ENABLED(CONFIG_FRUITJAM_DEV) ? 0u : ACCESSCTRL_LOCK_DEBUG);
 
-/* What LOCK held before the kernel wrote it, kept for the boot report: the log may have dropped the boot's line */
+/* LOCK as this boot found it, for the boot report */
 u32 rp2350_access_lock_at_boot __ro_after_init;
 
 void __init rp2350_access_control(void)

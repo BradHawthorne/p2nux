@@ -1,13 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 Brad Hawthorne
-/*
- * RP2350 TIMER0: alarm 0, one CPU, inherited 1 MHz reference tick. TIMER0's 64-bit count is the kernel's one
- * time base: the clocksource timekeeping reads, where SysTick's 24-bit count of the same reference kept time
- * beside it until 2026-09-30 (the machine no longer builds its driver), and the scheduler's clock: without one, sched_clock() is jiffies, and at HZ=100 every task is charged in
- * whole 10 ms steps - the one current when a tick lands takes the whole step. The USB manager's 10 ms
- * service came to straddle the tick, was charged nearly every step while it ran about 15%, and the
- * fair server, seeing normal tasks starved, took 50 ms of each second ahead of it.
- */
+/* RP2350 TIMER0: alarm 0 as clockevent, the 64-bit 1 MHz count as clocksource and sched_clock */
 #define pr_fmt(fmt) KBUILD_MODNAME ": " fmt
 
 #include <linux/bitops.h>
@@ -91,7 +84,7 @@ static struct clock_event_device rp2350_timer_event = {
 	.set_next_event = rp2350_timer_next_event,
 };
 
-/* The raw count, unlatched: the high word read around the low one, again if the low one carried into it. */
+/* The high word read around the low one, again if the low one carried */
 static u64 notrace rp2350_timer_sched_clock_read(void)
 {
 	u32 hi, lo, again;

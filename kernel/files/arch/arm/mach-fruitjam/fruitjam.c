@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 Brad Hawthorne
-/*
- * Adafruit Fruit Jam (RP2350B) - p2nux DT machine.
- * init_early arms the divide-by-zero trap, makes udelay() count CPU cycles (the DWT counter), and
- * reads the PSRAM size the boot stub measured.
- * The chip's facts it uses (restart, watchdog, ACCESSCTRL, the divide-by-zero trap) are rp2350.c.
- */
+/* Adafruit Fruit Jam (RP2350B) */
 #include <linux/io.h>
 #include <linux/of.h>
 #include <linux/types.h>
@@ -13,16 +8,11 @@
 #include "rp2350.h"
 #include <linux/of_platform.h>
 
-/*
- * The size the stub proved by address aliasing (boot/stub/boot_map.h). It sits in the page below
- * the DTB, which is ordinary Linux RAM, so it must be read before the allocator reuses it - the
- * first attempt read it from a driver at runtime and got zero.
- */
+/* The PSRAM size the stub measured, in the page below the DTB: read before that page is reused */
 #define FRUITJAM_PSRAM_BYTES_ADDR 0x11000104ul
 
 static void fruitjam_beacon(void)
 {
-	/* Read the stub's measurement before anything allocates here. */
 	rp2350_psram_bytes = readl((void __iomem *)FRUITJAM_PSRAM_BYTES_ADDR);
 }
 
