@@ -1,5 +1,5 @@
 {
-  "_doc": "The kernel delta as an ordered series (tools/kernel-layers.py). Each layer is kernel/layers/<name>.patch, applied in order to the pinned archive, plus the owned files it installs. Owned files that several layers write are listed under 'split': the patches carry them, and the series ends at the repository's copy. Layers 01-03 are mainline fixes the platform needs; 04-05 are layer 1, the RP2350 SoC core and its USB-CDC console; 06 is generic v7-M and v8-M Mainline fault handling, user faults as signals and a kernel stack overflow as a panic; 07 is a backport of someone else's fix, carried unchanged until the pinned stable release has it; 08 is the Fruit Jam's SD card slot as a block device; 09 is its ESP32-C6, running c6-nic, as wlan0 (docs/layers.md).",
+  "_doc": "The kernel delta as an ordered series (tools/kernel-layers.py). Each layer is kernel/layers/<name>.patch, applied in order to the pinned archive, plus the owned files it installs. Owned files that several layers write are listed under 'split': the patches carry them, and the series ends at the repository's copy. Layers 01-03 are mainline fixes the platform needs; 04-05 are layer 1, the RP2350 SoC core and its USB-CDC console; 06 is generic v7-M and v8-M Mainline fault handling, user faults as signals and a kernel stack overflow as a panic; 07 is a backport of someone else's fix, carried unchanged until the pinned stable release has it; 08 is the Fruit Jam's SD card slot as a block device; 09 is its ESP32-C6, running c6-nic, as wlan0; 10 is the development build's switches, ours for good, over the production form 04-05 carry (docs/layers.md).",
   "layers": [
     {
       "name": "01-nommu-mremap-vma-tree",
@@ -29,10 +29,8 @@
       "upstream": "the platform series (RFC v1); its CONTROL.FPCA and EXTEXCLALL fixes were sent ahead of it, to linux-arm-kernel 2026-11-24",
       "owned": [
         "arch/arm/boot/dts/fruitjam-minimal.dts",
-        "arch/arm/mach-fruitjam/Kconfig",
         "arch/arm/mach-fruitjam/Makefile",
         "arch/arm/mach-fruitjam/fruitjam.c",
-        "arch/arm/mach-fruitjam/rp2350.c",
         "arch/arm/mach-fruitjam/rp2350.h",
         "drivers/clocksource/timer-rp2350.c"
       ]
@@ -43,7 +41,6 @@
       "what": "the RP2350 USB device controller in the gadget framework: the console over USB-CDC (g_serial), for a bench with no UART link",
       "upstream": "the platform series (RFC v1), its console patch",
       "owned": [
-        "drivers/usb/gadget/udc/udc-rp2350.c",
         "drivers/usb/gadget/udc/rp2350_udc_dbuf.h"
       ]
     },
@@ -96,7 +93,18 @@
         "drivers/net/fruitjam_c6/fruitjam_c6_link.c",
         "drivers/net/fruitjam_c6/fruitjam_c6_nic.c"
       ]
+    },
+    {
+      "name": "10-fruitjam-dev",
+      "group": "ours",
+      "what": "the development build's switches (CONFIG_FRUITJAM_DEV): the BOOTSEL and hang restarts, the 1200-baud BOOTSEL touch on the USB-CDC console, /proc/fjudc's re-arm switch, and ACCESSCTRL left open to the debugger; layers 04-05 carry the production form of the files it changes",
+      "upstream": "none: a developer's bench only, never sent and never in a release",
+      "owned": []
     }
   ],
-  "split": []
+  "split": [
+    "arch/arm/mach-fruitjam/Kconfig",
+    "arch/arm/mach-fruitjam/rp2350.c",
+    "drivers/usb/gadget/udc/udc-rp2350.c"
+  ]
 }

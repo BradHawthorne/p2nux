@@ -25,7 +25,7 @@ Each identity names the layers it is built on
 | `rp2350-faults` | 01-07 | the same, with user faults as signals and a kernel stack overflow as a panic, and a backported no-MMU procfs fix |
 | `rp2350-sd` | 01-08 | the same, with the SD card slot as `/dev/fjsd` and its partitions |
 | `rp2350-wifi` | 01-09 | the same, with IPv4 networking and the ESP32-C6, running c6-nic, as `wlan0` and `/dev/c6ctl` |
-| `rp2350-wifi-dev` | 01-09 | the development build of `rp2350-wifi`: `FRUITJAM_DEV` on, open and instrumented for a bench; never released |
+| `rp2350-wifi-dev` | 01-10 | the development build of `rp2350-wifi`: `FRUITJAM_DEV` on (layer 10), open and instrumented for a bench; never released |
 
 ## The pin and the submission base
 

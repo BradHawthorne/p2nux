@@ -1,0 +1,193 @@
+diff --git a/arch/arm/mach-fruitjam/Kconfig b/arch/arm/mach-fruitjam/Kconfig
+index a956d965f041c961305516824ecca3a98b7b34b7..033d842398d38050b12daf6d4a3fb398b62c66c3 100644
+--- a/arch/arm/mach-fruitjam/Kconfig
++++ b/arch/arm/mach-fruitjam/Kconfig
+@@ -17,3 +17,20 @@ config SOC_RP2350
+ 	  PMSAv8 MPU.
+ 	  Its TIMER0 keeps the kernel's time (timer-rp2350.c, declared
+ 	  through the OF timer framework).
++
++config FRUITJAM_DEV
++	bool "Fruit Jam development build: open and instrumented"
++	depends on ARCH_FRUITJAM
++	default n
++	help
++	  The development build, for working on the board from a host. It
++	  adds what a production build leaves out: `reboot bootsel` restarts
++	  into the boot ROM's USB BOOTSEL, and `reboot hang` spins so the
++	  watchdog path can be tested; a host that sets the USB-CDC console's
++	  line coding to 1200 baud asks for that BOOTSEL restart, so a host
++	  can reflash the board without a button; /proc/fjudc switches how
++	  the UDC re-arms its double buffers; and ACCESSCTRL is locked with
++	  the debugger's bit left open, so a debugger can still reconfigure
++	  access.
++	  Releases are production builds, with this off. Say N unless this
++	  board is on a developer's bench.
+diff --git a/arch/arm/mach-fruitjam/rp2350.c b/arch/arm/mach-fruitjam/rp2350.c
+index d0652aae64c0c48e6cd60b73b312f170fb2efa52..81d4bc648303aae39fd64599f41495b49e9057c6 100644
+--- a/arch/arm/mach-fruitjam/rp2350.c
++++ b/arch/arm/mach-fruitjam/rp2350.c
+@@ -96,6 +96,26 @@ EXPORT_SYMBOL_GPL(rp2350_psram_bytes);
+ /* Development builds: "bootsel" reboots to BOOTSEL through the ROM, "hang" tests the watchdog */
+ static __attribute__((__noipa__)) void rp2350_restart_dev(const char *cmd)
+ {
++#ifdef CONFIG_FRUITJAM_DEV
++	void __iomem *ticks = (void __iomem *)TICKS_BASE;
++	void *(*lookup)(u32 code, u32 mask);
++	int (*rom_reboot)(u32 flags, u32 delay_ms, u32 p0, u32 p1);
++
++	if (cmd && !strcmp(cmd, "hang"))
++		for (;;)
++			;
++	if (!cmd || strcmp(cmd, "bootsel"))
++		return;
++	/* The ROM's reboot delay counts watchdog ticks; the stub's SDK runtime starts them. */
++	if (!(readl(ticks + TICKS_WATCHDOG_CTRL) & TICKS_ENABLE)) {
++		writel(readl(ticks + TICKS_TIMER0_CYCLES), ticks + TICKS_WATCHDOG_CYCLES);
++		writel(TICKS_ENABLE, ticks + TICKS_WATCHDOG_CTRL);
++	}
++	lookup = (void *)(uintptr_t)readw((void __iomem *)0x16);	/* BOOTROM_TABLE_LOOKUP_OFFSET */
++	rom_reboot = lookup('R' | 'B' << 8, 0x0004);			/* ROM_FUNC_REBOOT, RT_FLAG_FUNC_ARM_SEC */
++	if (rom_reboot)
++		rom_reboot(0x0102, 10, 0, 0xffffffffu);	/* TYPE_BOOTSEL | NO_RETURN_ON_SUCCESS */
++#endif
+ }
+ 
+ /* As pico-sdk watchdog_reboot(0, 0, 0): scratch4 cleared, so no one claims the reset */
+@@ -177,7 +197,7 @@ late_initcall(rp2350_watchdog_init);
+ #define ACCESSCTRL_NS_CORE1      (1u << 1)
+ 
+ static const volatile u32 rp2350_access_lock = ACCESSCTRL_LOCK_CORE0 | ACCESSCTRL_LOCK_CORE1 |
+-	ACCESSCTRL_LOCK_DEBUG;
++	(IS_ENABLED(CONFIG_FRUITJAM_DEV) ? 0u : ACCESSCTRL_LOCK_DEBUG);
+ 
+ /* LOCK as this boot found it, for the boot report */
+ u32 rp2350_access_lock_at_boot __ro_after_init;
+diff --git a/drivers/usb/gadget/udc/udc-rp2350.c b/drivers/usb/gadget/udc/udc-rp2350.c
+index b344e285bc35f03d996470e73d0abe6015ce188e..daee9150bfe94f66a968e261e1fee9e76bd05cc8 100644
+--- a/drivers/usb/gadget/udc/udc-rp2350.c
++++ b/drivers/usb/gadget/udc/udc-rp2350.c
+@@ -22,6 +22,11 @@
+ #include <linux/workqueue.h>
+ 
+ #include "rp2350_udc_dbuf.h"
++#if defined(CONFIG_FRUITJAM_DEV) && defined(CONFIG_PROC_FS)
++#include <linux/proc_fs.h>
++#include <linux/seq_file.h>
++#include <linux/uaccess.h>
++#endif
+ 
+ #define DRV_NAME		"udc-rp2350"
+ #define RP2350_UDC_GADGET_NAME	"fruitjam-usbd"	/* the gadget's name as userspace sees it */
+@@ -137,16 +142,38 @@ struct rp2350_udc {
+ };
+ 
+ /* Development builds: ACM line coding at 1200 baud reboots to BOOTSEL, after the status stage */
++#ifdef CONFIG_FRUITJAM_DEV
++#define RP2350_BOOTSEL_BAUD	1200
++
++static void rp2350_bootsel_work(struct work_struct *work)
++{
++	ksys_sync();
++	kernel_restart("bootsel");
++}
++static DECLARE_DELAYED_WORK(rp2350_bootsel, rp2350_bootsel_work);
++#endif
+ 
+ static __attribute__((__noipa__)) void
+ rp2350_touch_setup(struct rp2350_udc *udc, const struct usb_ctrlrequest *ctrl)
+ {
++#ifdef CONFIG_FRUITJAM_DEV
++	udc->line_coding = ctrl->bRequestType == (USB_TYPE_CLASS | USB_RECIP_INTERFACE) &&
++			   ctrl->bRequest == USB_CDC_REQ_SET_LINE_CODING &&
++			   udc->ep0_length == sizeof(struct usb_cdc_line_coding);
++#else
+ 	udc->line_coding = false;
++#endif
+ }
+ 
+ static __attribute__((__noipa__)) void
+ rp2350_touch_data(struct rp2350_udc *udc, struct usb_request *req, int status)
+ {
++#ifdef CONFIG_FRUITJAM_DEV
++	if (udc->line_coding && !status &&
++	    req->actual == sizeof(struct usb_cdc_line_coding) &&
++	    get_unaligned_le32(req->buf) == RP2350_BOOTSEL_BAUD)
++		schedule_delayed_work(&rp2350_bootsel, msecs_to_jiffies(100));
++#endif
+ 	udc->line_coding = false;
+ }
+ 
+@@ -252,11 +279,62 @@ static void rp2350_done(struct rp2350_ep *ep, struct usb_request *req, int statu
+ static struct usb_request *rp2350_first_request(struct rp2350_ep *ep);
+ 
+ /* Development builds: the re-arm mode switch (/proc/fjudc) */
++#ifdef CONFIG_FRUITJAM_DEV
++static int rp2350_rearm_mode = UDC_REARM_HALF16;
++
++static int rp2350_rearm_get(void)
++{
++	return READ_ONCE(rp2350_rearm_mode);
++}
++
++static void rp2350_rearm_set(int mode)
++{
++	WRITE_ONCE(rp2350_rearm_mode, mode);
++}
++#else
+ static int rp2350_rearm_get(void)
+ {
+ 	return UDC_REARM_HALF16;
+ }
++#endif
++
++#if defined(CONFIG_FRUITJAM_DEV) && defined(CONFIG_PROC_FS)
++static int rp2350_fjudc_show(struct seq_file *m, void *v)
++{
++	seq_printf(m, "rearm=%s\n", udc_rearm_name(rp2350_rearm_get()));
++	return 0;
++}
++
++static int rp2350_fjudc_open(struct inode *inode, struct file *file)
++{
++	return single_open(file, rp2350_fjudc_show, NULL);
++}
++
++/* The switch takes effect at each endpoint's next arm: a pair already armed finishes as it was armed. */
++static ssize_t rp2350_fjudc_write(struct file *file, const char __user *buf, size_t len, loff_t *pos)
++{
++	char k[16];
++	int mode;
++
++	if (len > sizeof(k))
++		return -EINVAL;
++	if (copy_from_user(k, buf, len))
++		return -EFAULT;
++	mode = udc_rearm_parse(k, len);
++	if (mode < 0)
++		return -EINVAL;
++	rp2350_rearm_set(mode);
++	return len;
++}
+ 
++static const struct proc_ops rp2350_fjudc_ops = {
++	.proc_open = rp2350_fjudc_open,
++	.proc_read = seq_read,
++	.proc_lseek = seq_lseek,
++	.proc_release = single_release,
++	.proc_write = rp2350_fjudc_write,
++};
++#endif
+ 
+ static void dbuf_store(struct rp2350_udc *udc, u32 off, u32 val, bool half)
+ {
+@@ -1342,6 +1420,9 @@ static int rp2350_udc_probe(struct platform_device *pdev)
+ 		return ret;
+ 	}
+ 
++#if defined(CONFIG_FRUITJAM_DEV) && defined(CONFIG_PROC_FS)
++	proc_create("fjudc", 0644, NULL, &rp2350_fjudc_ops);
++#endif
+ 	rp2350_udc_probed = true;
+ 	rp2350_udc_probe_stage = 5;
+ 	return 0;

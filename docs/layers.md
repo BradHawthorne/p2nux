@@ -67,10 +67,10 @@ with the Images named there.
    properties.
 6. **Instruments.** Open: the UDC's development build has a `/proc/fjudc` control (the re-arm switch), to move to
    debugfs.
-7. **Profiles and lab code.** Open: `rp2350.c` and the UDC have `CONFIG_FRUITJAM_DEV` paths (the BOOTSEL restart,
-   the 1200-baud touch, the re-arm switch, the debugger's access left open). The option is the machine's (default n,
-   since 2026-11-22): the production identities leave it off and are the only builds released, and `rp2350-wifi-dev`
-   turns it on for a developer's bench. Its paths stay out of the upstream copy, and whether a "reboot to the boot ROM" belongs in layer 1 is a question for the RFC.
+7. **Profiles and lab code.** Met (2026-11-25): the `CONFIG_FRUITJAM_DEV` paths (the BOOTSEL and hang restarts,
+   the 1200-baud touch, the re-arm switch, the debugger's access left open) are layer 10, ours, and layers 04-05
+   carry the production form of the three files it changes (Layer 10). Whether a "reboot to the boot ROM" belongs in
+   layer 1 is a question for the RFC.
    A layer-1 image reaches BOOTSEL without a button another way: a panic stops the watchdog being fed, and the
    development boot stub turns the watchdog reset into BOOTSEL (30.6 s, measured on 2026-11-02).
 8. **Names.** Open: the machine is `mach-fruitjam` and `ARCH_FRUITJAM` today; upstream it is `ARCH_RP2350`, with
@@ -412,3 +412,12 @@ pings in 10 minutes, all answered (the router 19 ms on average, one.one.one.one 
       0.18-0.24 MB/s each way with c6-nic's release build (2026-11-21), half its figure a month before, and that
       is not explained yet.
 
+## Layer 10: the development switches
+
+`10-fruitjam-dev` is the development build's option, `CONFIG_FRUITJAM_DEV`, and everything it turns on: `reboot
+bootsel` and `reboot hang`, the BOOTSEL restart when a host sets the USB-CDC console to 1200 baud, `/proc/fjudc`'s
+re-arm switch, and ACCESSCTRL left open to the debugger. It is ours for good: never sent, never in a release, and
+built only by `rp2350-wifi-dev`. It changes `mach-fruitjam/Kconfig`, `rp2350.c` and `udc-rp2350.c` by line (the
+series' split files), so layers 04-05 hold what a production build compiles and the upstream copy has no lab code.
+The production form was cut by `unifdef -UCONFIG_FRUITJAM_DEV`, with ACCESSCTRL's lock folded to its production
+value by hand: a production build compiles the same code before and after the move.
