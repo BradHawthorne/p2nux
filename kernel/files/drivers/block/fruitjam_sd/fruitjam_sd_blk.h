@@ -1,9 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* Copyright (C) 2026 Brad Hawthorne */
-/*
- * The card's block device, /dev/fjsd with its partitions (fruitjam_sd_blk.c): registered by the bring-up
- * (fruitjam_sd_card.c) once the card has identified.
- */
+/* The card's block device (fruitjam_sd_blk.c), registered by the bring-up */
 #ifndef FRUITJAM_SD_BLK_H
 #define FRUITJAM_SD_BLK_H
 

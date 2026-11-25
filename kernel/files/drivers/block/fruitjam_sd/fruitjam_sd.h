@@ -1,10 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* Copyright (C) 2026 Brad Hawthorne */
-/*
- * The Fruit Jam's SD card engine (fruitjam_sd.c): the card's native four-bit bus on PIO1 and the DMA, for the block
- * device (fruitjam_sd_blk.c) and its bring-up (fruitjam_sd_card.c). One engine lease serializes every caller. The
- * engine also builds on a host, outside the kernel, for its tests (tools/tests/fruitjam_sd).
- */
+/* The Fruit Jam's SD card engine (fruitjam_sd.c); also built on the host for its tests */
 #ifndef FRUITJAM_SD_H
 #define FRUITJAM_SD_H
 
@@ -48,11 +44,7 @@ struct fruitjam_sd_info {
 	u32 read_recoveries, read_stops;	/* failed read commands asked the card's state, and stopped it sending */
 	u64 capacity_bytes, sectors, last_lba;
 	u8 csd[16];
-	/*
-	 * CMD6 in mode 0, asked once the card is in transfer state, switches nothing: it reports the card's access
-	 * modes. Asked only when the CSD lists command class 10 (switch). hs: high speed offered; group1: the function
-	 * the card would select (1 = high speed, 15 = no change possible); max_ma: its current at that function.
-	 */
+	/* CMD6 mode 0 (query only, if the CSD lists class 10): hs offered, group1's function, its max_ma */
 	bool speed_asked, speed_hs;
 	u8 speed_group1;
 	u16 speed_max_ma;
@@ -70,11 +62,7 @@ struct fruitjam_sd_info {
 	u16 crc[4];
 };
 
-/*
- * One engine lease for a whole command, data and busy epoch: the block device, the bring-up, init and shutdown
- * share it. It nests for the task that holds it, so the bring-up holds one lease across several sector operations.
- * A host build (the tests) is single-threaded, and the lease is a no-op there.
- */
+/* The engine lease: one owner per command, data and busy epoch; nests; a no-op in host builds */
 void fruitjam_sd_lease_acquire(void);
 void fruitjam_sd_lease_release(void);
 
@@ -90,14 +78,9 @@ bool fruitjam_sd_shutdown(void);
 void fruitjam_sd_get_info(struct fruitjam_sd_info *out);
 
 /*
- * High speed, trained on the board at every bring-up. The card is switched by CMD6, and the receiver, at divider 1,
- * is trained rung by rung over eight consecutive sectors that toggle every data line. pass[r] bit s: sample point s
- * read every sector exact at rung r's period; run[r] is the longest run of such points and best[r] its middle, kept
- * for a run of three or more; stream[r]: the best point read the sectors as one CMD18 stream too. With keep, the card
- * stays at the highest rung whose kept point read the stream exact, and kept is that rung's period; otherwise, or
- * when no rung held, both are put back: restored says the sectors read exact at default speed after, and left_fast
- * that they did not, so the card is read through the trained receiver instead. sum[] holds the sectors' checksums
- * at default speed.
+ * High-speed training results: pass[r] bit s, sample point s read every sector exact at rung r; run[r]
+ * the longest such run, best[r] its middle; stream[r], best also read the CMD18 stream exact; sum[], the
+ * sectors' default-speed checksums.
  */
 #define FRUITJAM_SD_HS_RUNGS 4
 #define FRUITJAM_SD_HS_SECTORS 8
@@ -115,11 +98,7 @@ struct fruitjam_sd_hs {
 	bool stream[FRUITJAM_SD_HS_RUNGS];
 	u32 sum[FRUITJAM_SD_HS_SECTORS];
 };
-/*
- * scratch: FRUITJAM_SD_HS_SECTORS * 512 bytes. write_lba: a sector no filesystem owns, where the transmitter's speed
- * is tried (its contents are not kept); 0 keeps writes at the default timing. True when the card ends readable: at
- * default speed, or with keep at the kept rung.
- */
+/* scratch: FRUITJAM_SD_HS_SECTORS sectors; write_lba: unowned scratch, 0 to skip; true if readable */
 bool fruitjam_sd_hs_train(u8 *scratch, bool keep, u64 write_lba);
 void fruitjam_sd_hs_get(struct fruitjam_sd_hs *out);
 

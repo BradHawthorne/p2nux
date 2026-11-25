@@ -1,16 +1,9 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* Copyright (C) 2026 Brad Hawthorne */
 /*
- * The Fruit Jam's SD card wiring and the RP2350 blocks the engine (fruitjam_sd.c) drives, as inline register
- * accesses: the card on GPIO34-39 (CLK 34, CMD 35, DAT0-3 36-39; the card-detect switch on GPIO33 is not read),
- * PIO1's state machines 1 and 2 with instruction slots 4-27, DMA channels 0 and 12 and the DMA's interrupt 1, and
- * SIO for the bit-banged paths. Register offsets and fields are the RP2350 datasheet's (PIO chapter 11, DMA 12.6,
- * GPIO 9, resets 7.5, the XIP cache 4.4).
- *
- * The engine sets up what it uses itself, and owns nothing it did not set up: fj_hw_acquire() takes PIO1, the DMA,
- * IO_BANK0 and PADS_BANK0 out of reset if a boot loader left them in it (never into reset: PIO1's state machine 0
- * may be driving the board's LEDs), sets PIO1's GPIO window to GPIO16-47 unless another state machine already runs
- * in the other window, and refuses state machines and DMA channels that are already running.
+ * The Fruit Jam's SD wiring and the RP2350 blocks the engine drives: the card on GPIO34-39 (CLK, CMD,
+ * DAT0-3), PIO1 SM1 and SM2, DMA channels 0 and 12 and DMA_IRQ_1, and SIO for bit-banging (RP2350
+ * datasheet: PIO 11, DMA 12.6, GPIO 9, resets 7.5, XIP cache 4.4). It takes nothing already in use.
  */
 #ifndef FRUITJAM_SD_HW_LINUX_H
 #define FRUITJAM_SD_HW_LINUX_H
@@ -89,11 +82,7 @@ extern u32 fj_sd_pio_tx_diag;
 #define FJ_FUNCSEL_SIO   5u
 #define FJ_FUNCSEL_PIO1  7u
 
-/*
- * The receiver loaded at offset is state: the shipped autopush build of 4, 2 and 1 at divider 3.25 (rx_count 0 until
- * acquire sets it), or a high-speed build at divider 1 pushing after its sample. Acquire, the transmitter's restore
- * and a timing change all load the one held here.
- */
+/* The receiver build loaded at offset: the default autopush build, or a high-speed one */
 struct fj_sd_hw {
 	int sm, dma;
 	unsigned int offset;
@@ -105,11 +94,7 @@ struct fj_sd_hw {
 	bool cmd_loaded;			/* the command machine on state machine 2 */
 };
 
-/*
- * Linux's memory is the PSRAM, in the cached XIP window (PHYS_OFFSET 0x11000000). The DMA's accesses are not
- * coherent with the XIP cache there, so a DMA source in PSRAM is read through the XIP_NOCACHE_NOALLOC alias
- * (+0x04000000).
- */
+/* DMA is not coherent with the XIP cache: a PSRAM source is read through the uncached alias */
 #define FJ_XIP_BASE            0x10000000ul
 #define FJ_XIP_END             0x14000000ul
 #define FJ_XIP_NOCACHE_OFF     0x04000000ul
@@ -130,12 +115,7 @@ static inline const void *fj_psram_nocache_c(const void *p)
 	return fj_psram_nocache((void *)(uintptr_t)p);
 }
 
-/*
- * The read decode's destination. A sector in the XIP window that the decode writes whole, in whole cache lines, has
- * its lines discarded and is written through the uncached alias: a store into a fresh page through the cache first
- * fills its line from PSRAM, and the sector's 512 bytes are cheaper as one burst past it. Anything else is written
- * where it is. The lines are discarded, not cleaned, because every byte of them is about to be written.
- */
+/* A whole-line sector is written through the uncached alias with its lines discarded, not filled */
 static inline u8 *fj_hw_out_prepare(u8 *out)
 {
 	unsigned long a = (unsigned long)out, off;
@@ -165,11 +145,7 @@ static inline u64 fj_hw_now(void)
 	return (u64)ktime_to_us(ktime_get());
 }
 
-/*
- * clk_sys, which clocks PIO1 and so every bit's period, as the device tree's /sysclk gives it (the boot stub sets it,
- * and the kernel's delays read the same node); 0 when the node says nothing. The engine runs only at 324 MHz, the
- * rate its dividers and its high-speed ladder are counted in.
- */
+/* clk_sys from the DT's /sysclk, 0 if absent; the engine's timings assume 324 MHz */
 static inline u32 fj_hw_sys_hz(void)
 {
 	static u32 hz;
@@ -186,11 +162,7 @@ static inline u32 fj_hw_sys_hz(void)
 }
 
 static inline void fj_hw_delay2(void) { udelay(2); }
-/*
- * The data rate's edge, after identification: __delay() counts the kernel's delay timer, the core's own cycles at
- * clk_sys when the machine found DWT's counter (rp2350.c), so 24 is about 74 ns plus the call. ndelay() is udelay(1)
- * on this arch. The card takes 25 MHz at default speed, so a few hundred nanoseconds a half-period is generous.
- */
+/* About 74 ns of core cycles a half-period (ndelay() is udelay(1) here); the card takes 25 MHz */
 static inline void fj_hw_delay_data(void) { __delay(24); }
 
 static inline void fj_pad_ie_pu(u32 pin)
@@ -366,11 +338,7 @@ static inline void fj_hw_rx_default(struct fj_sd_hw *h)
 	h->rx_shiftctrl = FJ_SD_SHIFT_RX | FJ_SD_SHIFT_AUTOPUSH;
 }
 
-/*
- * A high-speed build at divider 1 - a bit of `period` SYS cycles, `high` of them high, sampled `sample` after the
- * rise - pushing after its sample with autopush off (fruitjam_sd_rx_instr.h). False for a timing the build cannot
- * keep, the receiver held unchanged.
- */
+/* Load a high-speed receiver build at divider 1; false if it can't keep that timing */
 static inline bool fj_hw_rx_timing(struct fj_sd_hw *h, unsigned int period, unsigned int high, unsigned int sample)
 {
 	unsigned int wt, wr, n = fruitjam_sd_rx_build(h->rx, period, high, sample, true, &wt, &wr);
@@ -422,10 +390,7 @@ static inline void fj_hw_rx_dma_setup(struct fj_sd_hw *h)
 static inline void fj_hw_tx_default(struct fj_sd_hw *h);	/* with the transmitter, below */
 static inline void fj_hw_cmd_load(struct fj_sd_hw *h);	/* with the command machine, below */
 
-/*
- * The blocks out of reset. A block already out is left alone: the clear alias touches only the bits written, and
- * none is ever put into reset here.
- */
+/* Release the blocks from reset; never put one into reset */
 static inline bool fj_hw_unreset(void)
 {
 	void __iomem *resets = (void __iomem *)FJ_RESETS_BASE;
@@ -446,11 +411,7 @@ static inline bool fj_hw_dma_ch_busy(unsigned int ch)
 	return !!(readl(fj_dma_ch(ch) + 0x0c) & FJ_DMA_CTRL_BUSY);
 }
 
-/*
- * The engine's resources, set up from whatever the boot loader left: false, and nothing written but a block's reset
- * release, when one is already someone else's - PIO1 running a state machine with its window at GPIO0-31, one of
- * the engine's two state machines enabled, or one of its two DMA channels busy.
- */
+/* Take the engine's resources; false, writing nothing else, if one is already in use */
 static inline bool fj_hw_acquire(struct fj_sd_hw *h)
 {
 	void __iomem *pio = fj_pio1();
@@ -486,19 +447,13 @@ static inline bool fj_hw_acquire(struct fj_sd_hw *h)
 static inline void fj_hw_stop(struct fj_sd_hw *h)
 {
 	fj_sm_disable((unsigned int)h->sm);
-	/*
-	 * CLK back to SIO, low and driven. PINCTRL's SIDESET_COUNT stays: clearing it left the next transfer without
-	 * the PIO's clock (FJ_SD_DMA_TIMEOUT).
-	 */
+	/* CLK back to SIO; keep SIDESET_COUNT, or the next transfer has no clock */
 	fj_gpio_funcsel(FJ_SD_CLK_PIN, FJ_FUNCSEL_SIO);
 	fj_gpio_put(FJ_SD_CLK_PIN, false);
 	fj_gpio_oe_set(FJ_SD_CLK_PIN);
 }
 
-/*
- * The receiver made ready for a transfer: disabled, both FIFOs empty, X set from the given words (a block's count, or
- * CMD6's status block's: fruitjam_sd_rx_instr.h), restarted and at its entry.
- */
+/* Ready the receiver: disabled, FIFOs empty, X set, restarted at its entry */
 static inline void fj_hw_prepare_with(struct fj_sd_hw *h, const u16 *x_instr)
 {
 	void __iomem *pio = fj_pio1();
@@ -511,12 +466,7 @@ static inline void fj_hw_prepare_with(struct fj_sd_hw *h, const u16 *x_instr)
 	shift = readl(sm + 0x08);
 	writel(shift ^ (1u << 31), sm + 0x08);
 	writel(shift, sm + 0x08);
-	/*
-	 * X = a block's nibbles less one (fruitjam_sd_rx_instr.h): the transmitter leaves its own count there, so
-	 * every read sets it, from an empty ISR - a stream leaves one part full. The restart below clears the ISR the
-	 * constant was built in; X keeps it. An instruction written to SMx_INSTR runs at once, whatever the clock
-	 * divider and whether the SM is enabled (RP2350 datasheet 11.5.7).
-	 */
+	/* Set X from an empty ISR every read; instructions written to SMx_INSTR run at once (datasheet 11.5.7) */
 	for (i = 0; i < FRUITJAM_SD_RX_X_COUNT; ++i)
 		writel(x_instr[i], sm + 0x10);
 	/* CTRL's SM_RESTART bit (4 + sm) */
@@ -555,12 +505,7 @@ static inline void fj_sm_exec(unsigned int sm, u32 instr)
 	(void)fj_sm_exec_timeout(sm, instr, 5000u);
 }
 
-/*
- * The clock pin is side-set by both PIO programs, and a side-set pin is only driven once the PIO's own pin direction
- * says so. That direction is set here, through the state machine, and nowhere else: the receiver's start did it and
- * the transmitter's did not, so a write as the first data transfer after init clocked nothing onto the wire and the
- * card never answered (FJ_SD_NO_RESPONSE, while the same write after any read succeeded). Both paths call this.
- */
+/* The side-set CLK is driven only once the PIO's pin direction is out: set here, for both programs */
 static inline void fj_hw_clk_pindir_out(struct fj_sd_hw *h)
 {
 	void __iomem *s = fj_sm((unsigned int)h->sm);
@@ -613,11 +558,7 @@ static inline void fj_hw_dma_start(struct fj_sd_hw *h, u32 *capture, unsigned in
 	u32 rxf = FJ_PIO1_BASE + FJ_PIO_RXF0 + 4u * (unsigned int)h->sm;
 	u32 ctrl = readl(dch + 0x0c);
 
-	/*
-	 * Sticky errors cleared and the channel enabled through AL1_CTRL, which does not trigger it, then the write
-	 * address, then the transfer count through its triggering alias: no write can start the previous, partial
-	 * descriptor.
-	 */
+	/* Clear errors and enable via AL1_CTRL, then the address, then trigger with the count */
 	ctrl |= 0x40000000u | 0x20000000u | 1u; /* READ_ERROR | WRITE_ERROR | EN */
 	writel(ctrl, dch + 0x10); /* AL1_CTRL */
 	writel(rxf, dch + 0x00);  /* read_addr = RXF */
@@ -625,12 +566,7 @@ static inline void fj_hw_dma_start(struct fj_sd_hw *h, u32 *capture, unsigned in
 	writel(words, dch + 0x1c); /* AL1_TRANS_COUNT_TRIG */
 }
 
-/*
- * A stream block's next capture. The CPU writes one 16-byte control block; channel FJ_SD_DMA_CHAIN copies it onto
- * DMA 0's alias 3, and the last word triggers DMA 0. The data channel stays chained to itself, so its registers are
- * still the finished transfer when the completion interrupt runs. CHAIN_TO on the chain channel is itself: the
- * reset value targets channel 0.
- */
+/* The chain channel copies one control block onto DMA 0's alias 3; its last word triggers DMA 0 */
 static inline void fj_hw_dma_chain_fire(struct fj_sd_hw *h, u32 *capture, unsigned int words)
 {
 	u32 *cb = (u32 *)(uintptr_t)FJ_SD_DMA_CB_SRAM;
@@ -681,10 +617,7 @@ static inline void fj_hw_dma_stream_ack(void)
 	writel(1u, (void __iomem *)(FJ_DMA_BASE + FJ_DMA_INTS1));
 }
 
-/*
- * The transmitter's feed: PIO1 TXF[SM], read-increment, fixed write, DREQ TX. It is the receiver's channel; the lease
- * keeps reads and writes apart.
- */
+/* The transmitter's feed: PIO1 TXF[SM], DREQ TX; the receiver's channel, kept apart by the lease */
 static inline void fj_hw_dma_start_tx(struct fj_sd_hw *h, const u32 *words,
 				      unsigned int nwords)
 {
@@ -776,12 +709,7 @@ static inline void fj_hw_cmd_load(struct fj_sd_hw *h)
 	h->cmd_loaded = n == FRUITJAM_SD_CMD_INSTR_COUNT;
 }
 
-/*
- * One command with a 48-bit response through the machine: 1 with the response's six bytes, 0 when no start bit came
- * by the deadline, -1 when the machine is not loaded. CLK and CMD are the machine's for the command and SIO's again
- * after it - the clock low, the line released - as the bit-banged path leaves them. X, Y and the line are set by
- * instructions written to SMx_INSTR, which run at once whether the machine is enabled or not.
- */
+/* One command with a 48-bit response: 1 and the response, 0 on no start bit, -1 if not loaded */
 static inline int fj_hw_cmd_pio(struct fj_sd_hw *h, const u8 frame[6], u8 resp[6])
 {
 	void __iomem *pio = fj_pio1(), *s = fj_sm(FRUITJAM_SD_CMD_SM);
@@ -816,11 +744,7 @@ static inline int fj_hw_cmd_pio(struct fj_sd_hw *h, const u8 frame[6], u8 resp[6
 	fj_sm_enable(FRUITJAM_SD_CMD_SM);
 	end = fj_hw_now() + FJ_SD_CMD_PIO_US;
 	for (;;) {
-		/*
-		 * The clock read before the level: a thread preempted between a level read and the clock read would
-		 * find the deadline past with the response in the FIFO and call it lost. Read in this order, a
-		 * response in by the deadline counts.
-		 */
+		/* Read the clock before the level, so a response in by the deadline counts */
 		bool late = fj_hw_now() >= end;
 
 		if ((readl(pio + FJ_PIO_FLEVEL) >> (8 * FRUITJAM_SD_CMD_SM + 4) & 15u) >= 2)
@@ -888,11 +812,7 @@ static inline void fj_hw_tx_restore_rx(struct fj_sd_hw *h)
 	fj_hw_rx_dma_setup(h);
 }
 
-/*
- * A packed write frame shifted out through state machine 1: the first FIFO word is the count, nibbles less one, for
- * the program's `out x, 32` (autopull), then the DMA feeds the 131 data words. The count goes through the FIFO, not
- * an executed PULL: an executed PULL stalled on the board.
- */
+/* Send a write frame: the count through the FIFO first (an executed PULL stalled), then the DMA */
 static inline bool fj_hw_tx_shift_frame(struct fj_sd_hw *h, const u32 *words,
 					unsigned int nwords, unsigned int nibbles)
 {
@@ -957,20 +877,11 @@ static inline bool fj_hw_tx_shift_frame(struct fj_sd_hw *h, const u32 *words,
 		if ((readl(pio + 0x04u) >> (24 + (unsigned int)h->sm)) & 1u)
 			fj_sd_pio_tx_diag |= 16u;
 	}
-	/*
-	 * The entry is set by a jmp written to SMx_INSTR (0x10), as fj_hw_prepare() and fj_hw_tx_restore_rx() do.
-	 * SMx_ADDR (0x0c) is read-only: written there, the jmp did nothing, and the state machine started wherever
-	 * the receiver had left its PC, so after a read the first attempt ran out its 200 ms park deadline and only
-	 * the retry made the write.
-	 */
+	/* Set the entry with a jmp through SMx_INSTR; SMx_ADDR is read-only */
 	writel(h->offset & 0x1fu, sm + 0x10u);
 	fj_hw_clk_pindir_out(h);               /* the side-set clock must be an output before the SM runs */
 	fj_sm_enable((unsigned int)h->sm);
-	/*
-	 * The state machine must pull the count word before the DMA feeds data. The TX FIFO level says when it has,
-	 * a few PIO cycles after enable, so this polls it, bounded, in place of a fixed 500 us spin that cost more
-	 * than the frame itself.
-	 */
+	/* Wait, bounded, until the SM has pulled the count word */
 	{
 		u64 settle = fj_hw_now() + 500u;
 
@@ -995,10 +906,7 @@ static inline bool fj_hw_tx_shift_frame(struct fj_sd_hw *h, const u32 *words,
 			goto fail_restore;
 		}
 	}
-	/*
-	 * BUSY clear: only a sticky DMA error fails here. A nonzero TRANS_COUNT after the transfer was a false
-	 * residual; the wait for park below settles it.
-	 */
+	/* Only a sticky DMA error fails here; the wait for park settles TRANS_COUNT */
 	if (fj_hw_dma_error(h)) {
 		fj_sd_pio_tx_diag |= 32u | 64u;
 		fj_hw_dma_abort(h);

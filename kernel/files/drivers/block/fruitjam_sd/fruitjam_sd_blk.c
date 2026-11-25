@@ -1,14 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 Brad Hawthorne
-/*
- * The Fruit Jam's SD card as a disk: /dev/fjsd is the whole card, read and written, and Linux scans its partition
- * table, so the first partition is /dev/fjsd1 as on any other disk. A bio goes to the engine (fruitjam_sd.c) on the
- * submitting thread: no request queue, no MMC core. A read's sectors are gathered across the bio's pages into CMD18
- * streams of up to FRUITJAM_SD_STREAM_MAX; a write's segments go out as CMD25 runs of up to 16 sectors.
- *
- * The disk is registered with the bring-up's lock released (fruitjam_sd_card.c): add_disk() reads the partition
- * table through submit_bio on the registering thread, and so re-enters the engine.
- */
+/* The Fruit Jam's SD card as /dev/fjsd: bios go straight to the engine, no request queue or MMC core */
 #define pr_fmt(fmt) "fruitjam-sd: " fmt
 
 #include <linux/module.h>
@@ -60,11 +52,7 @@ static void fj_sd_submit_bio(struct bio *bio)
 		}
 		nsect = bvec.bv_len / FJ_SD_SECT_SIZE;
 		if (!writing) {
-			/*
-			 * A read's sectors are gathered across the bio's pages and read as streams of up to
-			 * FRUITJAM_SD_STREAM_MAX: one command and one access latency a stream, where CMD17 paid
-			 * both a sector. No highmem on this machine, so a page's address is its mapping.
-			 */
+			/* Gather a read's sectors across pages into CMD18 streams; no highmem here */
 			p = bvec_virt(&bvec);
 			for (i = 0; i < nsect && !err; ++i) {
 				outs[run++] = p + i * FJ_SD_SECT_SIZE;
@@ -98,12 +86,7 @@ static void fj_sd_submit_bio(struct bio *bio)
 				p += chunk * FJ_SD_SECT_SIZE;
 				abs += chunk;
 				left -= chunk;
-				/*
-				 * A preemption point between runs. The engine spins through a sector's command
-				 * and data with interrupts on, and on this core an interrupt returning into
-				 * kernel code does not reschedule, so without this point a long bio holds the
-				 * CPU from every task of its priority for its whole length.
-				 */
+				/* Preemption point: an interrupt returning to kernel code does not reschedule on this core */
 				cond_resched();
 			}
 		} else {
@@ -169,10 +152,7 @@ int fruitjam_sd_blk_register(u64 card_sectors)
 	fj_sd_disk->major = 0;
 	fj_sd_disk->first_minor = 0;
 	fj_sd_disk->minors = 0;
-	/*
-	 * No GENHD_FL_NO_PART: add_disk() scans the table here, which reads sector 0 through submit_bio on this
-	 * thread. That is safe because the caller has already released the bring-up's lock.
-	 */
+	/* add_disk() reads sector 0 on this thread: the caller has released the bring-up's lock */
 	set_capacity(fj_sd_disk, fj_sd_lba_len);
 	set_disk_ro(fj_sd_disk, 0);
 

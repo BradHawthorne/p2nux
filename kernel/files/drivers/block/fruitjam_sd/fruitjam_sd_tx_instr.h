@@ -1,9 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* Copyright (C) 2026 Brad Hawthorne */
-/*
- * The transmitter's PIO words, assembled from fruitjam_sd_tx.pio (tools/tests/fruitjam_sd/): the count arrives as
- * the first FIFO word, through `out x, 32` and autopull.
- */
+/* The transmitter's PIO words, from fruitjam_sd_tx.pio; the count arrives as the first FIFO word */
 #ifndef FRUITJAM_SD_TX_INSTR_H
 #define FRUITJAM_SD_TX_INSTR_H
 #include <linux/types.h>
@@ -25,13 +22,7 @@ static const u16 fruitjam_sd_tx_instr[FRUITJAM_SD_TX_INSTR_COUNT] = {
 	0x0006  /* jmp park (6) side 0 — JMP relocates */
 };
 
-/*
- * The transmitter built for a bit of `low` + `high` PIO cycles: a nibble goes out as the clock falls and
- * holds through the high phase, so the card, sampling at its rising edge, sees `low` cycles of setup and `high` of
- * hold. The words above are the build of 2 and 2 at divider 3.25 (13 SYS cycles a bit); a card in high-speed mode
- * takes builds at divider 1 - 4 and 3 at 7 cycles a bit, 12.3 ns of setup against its 6 and 9.3 ns of hold against
- * its 2. pio_model.py holds every build to the assembler and executes it against such a card.
- */
+/* The transmitter for `low` + `high` cycles a bit: data changes as the clock falls (setup low, hold high) */
 static inline unsigned int fruitjam_sd_tx_build(u16 *out, unsigned int low, unsigned int high)
 {
 	if (low < 2 || low > 17 || high < 1 || high > 16)

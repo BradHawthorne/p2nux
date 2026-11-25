@@ -1,9 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* Copyright (C) 2026 Brad Hawthorne */
-/*
- * The receiver's PIO words, assembled from fruitjam_sd_rx.pio (tools/tests/fruitjam_sd/; the program's subset of
- * pioasm 2.2.0's encoding): pio_model.py there assembles the .pio and compares.
- */
+/* The receiver's PIO words, from fruitjam_sd_rx.pio (tools/tests/fruitjam_sd/, pio_model.py) */
 #ifndef FRUITJAM_SD_RX_INSTR_H
 #define FRUITJAM_SD_RX_INSTR_H
 #include <linux/types.h>
@@ -28,37 +25,20 @@ static const u16 fruitjam_sd_rx_instr[FRUITJAM_SD_RX_INSTR_COUNT] = {
 };
 
 /*
- * X is a block's nibbles less one, 1040, and PIO's SET reaches 31: the engine builds the constant through the
- * ISR before the SM runs (fj_hw_prepare). mov isr, null empties the ISR and its shift count; set x, 1; in x, 6;
- * in x, 5 leave bits 21 and 27 set (eleven bits in, below the autopush threshold), and mov x, ::isr reverses
- * them into bits 10 and 4. The restart that follows clears the ISR; X keeps its value.
- *
- * The first instruction is what the board showed: a stream stops the SM inside the block after its
- * last, with the ISR part full, and the restart that would clear it comes after these words. Without the
- * mov, the count left over carried the in instructions past 32 bits, so the autopush put a stale word in the
- * FIFO and X came out wrong: the first stream after boot read clean, and every stream after it failed its
- * first block's CRC with a capture of 23 us, shorter than a block takes on the wire.
+ * X = 1040 (a block's nibbles - 1) is built through the ISR, past SET's 31: set x, 1; in x, 6; in x, 5,
+ * then mov x, ::isr. The leading mov isr, null clears a part-full ISR left by a stopped stream.
  */
 #define FRUITJAM_SD_RX_X_COUNT 5
 static const u16 fruitjam_sd_rx_x_instr[FRUITJAM_SD_RX_X_COUNT] = { 0xa0c3, 0xe021, 0x4026, 0x4025, 0xa036 };
-/*
- * The same five-word shape for a 64-byte status block (CMD6's): 128 data nibbles, 16 CRC
- * nibbles and the end bit, so X = 144 - set x, 1; in x, 3; in x, 5 where the block's are in x, 6; in x, 5. The
- * receiver then pushes 19 words, the last holding the end bit alone (pio_model.py executes both).
- */
+/* A 64-byte status block (CMD6): X = 144 (set x, 1; in x, 3; in x, 5), 19 words pushed */
 #define FRUITJAM_SD_RX_STATUS_NIBBLES 145
 #define FRUITJAM_SD_RX_STATUS_WORDS 19
 static const u16 fruitjam_sd_rx_x_status_instr[FRUITJAM_SD_RX_X_COUNT] = { 0xa0c3, 0xe021, 0x4023, 0x4025, 0xa036 };
 
 /*
- * The receiver built for any bit timing: a bit of `period` PIO cycles, `high` of them with the clock
- * high, each loop's test `sample` cycles after the rise. The words above are the build of 4, 2 and 1 run at divider
- * 3.25; high speed runs builds at divider 1, a cycle 3.09 ns, so the board can be trained across the eye a card's
- * timing leaves. A test in the low phase takes each clock one word more: 12 words, or 15. With push_after the data
- * loop pushes after its sample (push iffull block, autopush off: one word more), so a full FIFO stalls the push with
- * the sample taken - the datasheet leaves open when a stalled autopushing IN samples, and at high speed the card
- * changes its data while the clock is held. pio_model.py executes every build against a high-speed card, and
- * builds.c holds the builds to its assembler.
+ * The receiver built for any bit timing: `period` cycles a bit, `high` with the clock high, the test
+ * `sample` cycles after the rise. push_after pushes after the sample, so a full FIFO stalls with the
+ * sample already taken. pio_model.py executes every build.
  */
 #define FRUITJAM_SD_RX_BUILD_MAX 16
 #define FJ_SD_RX_WORD(op, side, delay) ((u16)((op) | (side) << 12 | (delay) << 8))

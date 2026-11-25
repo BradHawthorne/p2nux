@@ -1,22 +1,10 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* Copyright (C) 2026 Brad Hawthorne */
 /*
- * The card's commands on PIO: PIO1 SM2 at words 4-11 side-sets CLK and owns CMD. The CPU loads X
- * (the command's bits less one) and Y (the response's bits after its start, less one) and takes the line with
- * instructions written to SMx_INSTR, then the program shifts the command out MSB first - the line changing as the
- * clock falls, the card sampling at the rise - releases the line, clocks until it sees the start bit, clocks the rest
- * of the response in (autopush at 32) and pushes the tail, and wraps to its first OUT, which stalls with the clock low.
- *
- * Every sample - the start bit's test and each bit after it - is taken `sample` cycles after a rise, so whichever edge
- * the card drives on (the fall at default speed, the rise in high-speed mode, 14 ns at most) the machine reads the bit
- * the bit-banged path reads after its rise, edge for edge: no rise follows the end bit that the bit-bang would not
- * make, and a read's data is never clocked away. The shipped build is 7 and 7 to send, 11 of 12 high and 4 low to
- * receive, at divider 1 (16 cycles a bit, 20.25 MHz): a sample 11 cycles after the rise reads the line as it stood 9
- * cycles (28 ns) after it, through the pads' two-cycle synchroniser - after a high-speed card's change at the rise (14
- * ns, and the board's), before a default-speed card's at the fall. The first board trial sampled 8 cycles after the
- * rise, 18.5 ns: one capture in about 6,000 came back wrong, and the high-speed receiver's
- * measured eye puts the card's change at about 15 ns. pio_model.py holds every build to the assembler and executes
- * it against a card in both modes, up to 9 cycles late; the trial's 8 fails there from 6.
+ * The card's commands on PIO1 SM2 (words 4-11), side-setting CLK: X = command bits - 1, Y = response
+ * bits - 1; the command goes out MSB first, changing as the clock falls. Every sample is taken `sample`
+ * cycles after a rise; 11 at divider 1 (16 cycles a bit) samples 28 ns after it, after a high-speed card's
+ * change at the rise and before a default-speed card's at the fall. pio_model.py checks each build.
  */
 #ifndef FRUITJAM_SD_CMD_INSTR_H
 #define FRUITJAM_SD_CMD_INSTR_H

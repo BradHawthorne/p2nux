@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 Brad Hawthorne
-/*
- * The Fruit Jam's SD card, brought up shortly after boot, off the init path: the card is identified, checked, its
- * bus trained for high speed, and the block device (/dev/fjsd, /dev/fjsd1) registered, so that a userland with no
- * program to open the card first still finds its partitions to mount.
- */
+/* SD card bring-up after boot: identify, check, train high speed, register /dev/fjsd */
 #define pr_fmt(fmt) "fruitjam-sd: " fmt
 
 #include <linux/module.h>
@@ -29,10 +25,7 @@ static bool fj_sd_read_last(u64 last, u8 *sec)
 
 	if (n == 512)
 		return true;
-	/*
-	 * The engine's own ready flag does not know that the card stopped answering, so one re-initialization and
-	 * one more read keep the recovery inside this bring-up.
-	 */
+	/* The engine's ready flag misses a card that stopped answering: re-initialize once and read again */
 	fruitjam_sd_get_info(&info);
 	pr_err("last_lba=%llu failed error=%d n=%zu; re-initialising once\n",
 	       (unsigned long long)last, (int)info.error, n);
@@ -52,11 +45,7 @@ static bool fj_sd_read_last(u64 last, u8 *sec)
 	return false;
 }
 
-/*
- * The engine's range guard, held to three reads past the card: each must be refused before it reaches the wire
- * (FJ_SD_RANGE, the buffer untouched). A guard that let one through would let a filesystem's bad block number do
- * the same.
- */
+/* The range guard must refuse each of three reads past the card before it reaches the wire */
 static bool fj_sd_range_held(u64 sectors, u8 *sec)
 {
 	static const u8 poison = 0xa5;
@@ -101,12 +90,7 @@ static void fj_sd_partition_1(u64 sectors, u8 *sec)
 	pr_info("partition 1 type %02x, %u sectors at %u\n", e[4], count, lba);
 }
 
-/*
- * High speed, trained at every bring-up: CMD6 switches a card that offers it, the receiver is swept rung by rung over
- * eight sectors read first at default speed, and the card stays at the highest rung whose kept point read a stream
- * exact; a card that holds none goes back to the default receiver (fruitjam_sd.c). The writes' speed is tried on the
- * sector below the first partition, which no filesystem owns. About a tenth of a second, the lease held.
- */
+/* Train high speed at every bring-up; writes are tried on the sector below the first partition */
 static void fj_sd_train(void)
 {
 	u8 *scratch = kmalloc(FRUITJAM_SD_HS_SECTORS * 512, GFP_KERNEL);
@@ -125,10 +109,7 @@ static void fj_sd_train(void)
 			(int)hs.error, hs.rungs);
 }
 
-/*
- * The card is ready because it answered: it identified, reported its capacity, read its last sector and refused
- * three out-of-range reads. What filesystem is on it is not this driver's question.
- */
+/* Ready: identified, capacity read, last sector read, out-of-range reads refused */
 static int fj_sd_ensure_ready(void)
 {
 	struct fruitjam_sd_info info;
@@ -187,10 +168,7 @@ static void fj_sd_boot_bring_up(struct work_struct *work)
 		pr_warn("boot bring-up did not identify a card (%d); nothing tries again before the next boot\n", ret);
 		return;
 	}
-	/*
-	 * Outside the lock on purpose: add_disk() scans the partition table, which reads sector 0 through
-	 * submit_bio on this thread and re-enters the SD engine.
-	 */
+	/* Outside the lock: add_disk() reads sector 0 through the engine on this thread */
 	ret = fruitjam_sd_blk_register(card_sectors);
 	if (ret)
 		pr_warn("blk register err=%d\n", ret);

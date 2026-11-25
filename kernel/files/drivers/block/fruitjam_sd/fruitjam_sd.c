@@ -1,13 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 Brad Hawthorne
-/*
- * The Fruit Jam's SD card engine: identification, CMD17 and CMD18 reads, CMD24 and CMD25 writes, over the card's
- * native four-bit bus. The commands go out on PIO1 (state machine 2) or bit-banged through SIO, the data comes in
- * through a PIO receiver (state machine 1) and the DMA, and goes out through a PIO transmitter overlaid on the same
- * state machine. The SD framing, the CRC polynomials and their bit order, and the initialization sequence are the
- * SD Association's Physical Layer Simplified Specification's (sections 4 and 5); the board's pins and blocks are
- * fruitjam_sd_hw.h's.
- */
+/* Fruit Jam SD card engine: the four-bit bus through PIO and DMA (SD Physical Layer, sections 4 and 5) */
 #define pr_fmt(fmt) "fruitjam-sd: " fmt
 
 #include "fruitjam_sd.h"
@@ -30,11 +23,7 @@
 #include <string.h>
 #endif
 
-/*
- * The engine lease: the block device, the bring-up, init and shutdown share one owner for a command, data and busy
- * epoch. It nests for the task that holds it, so the bring-up holds it across several sector operations without
- * releasing the wire.
- */
+/* The engine lease: one owner per command, data and busy epoch; it nests for its holder */
 #ifdef __KERNEL__
 static DEFINE_MUTEX(fj_sd_engine_lease);
 static struct task_struct *fj_sd_lease_owner;
@@ -120,10 +109,7 @@ static irqreturn_t fj_sd_dma_isr(int irq, void *dev)
 	return IRQ_HANDLED;
 }
 
-/*
- * A stream block's completion interrupt, DMA_IRQ_1, named by the device tree's sdma node. Without it a stream still
- * runs: each block's completion is polled instead.
- */
+/* A stream block's completion interrupt (DMA_IRQ_1); without it each block is polled */
 static void fj_sd_dma_irq_claim(void)
 {
 	struct device_node *np;
@@ -157,14 +143,7 @@ u32 fj_sd_pio_tx_diag;
 
 static struct fruitjam_sd_info info = { .dma_channel = -1, .cleanup_ok = true };
 static u64 init_deadline;
-/*
- * The DMA's captures are in the RP2350's on-chip SRAM, not the PSRAM that is Linux's memory: DMA into PSRAM
- * completed with zeros where the CPU read through the XIP cache, and DMA through the uncached alias timed out.
- * Linux does not manage SRAM on this board (its memory node is the PSRAM alone), so the bounce has a fixed place,
- * CAPTURE_BUFFERS captures of 524 bytes from FJ_SD_CAPTURE_SRAM, then the DMA control block (fruitjam_sd_hw.h). Both
- * lie below the stub's fault record (0x2007ba00) and pstore's ramoops zone (0x2007bc00, the device tree's), and
- * above the boot stub's own SRAM, which is dead once Linux runs.
- */
+/* DMA captures live in on-chip SRAM: DMA into PSRAM read back zeros through the XIP cache */
 #ifndef FJ_HW_CAPTURE /* Host tests supply their own buffer through their fruitjam_sd_hw.h. */
 enum { FJ_SD_CAPTURE_SRAM = 0x2007ad00u };
 #define FJ_HW_CAPTURE ((u32 *)(uintptr_t)FJ_SD_CAPTURE_SRAM)
@@ -176,10 +155,7 @@ static bool fail(enum fruitjam_sd_error error)
 {
 	info.error = error;
 #ifdef __KERNEL__
-	/*
-	 * The bring-up reads three sectors past the card on purpose. That refusal is FJ_SD_RANGE and is reported
-	 * once, as range_ok. A real fault stays an error.
-	 */
+	/* The bring-up reads past the card's end on purpose: reported once, as range_ok */
 	if (error == FJ_SD_RANGE || training)
 		pr_debug("failed: error=%d\n", (int)error);
 	else
@@ -204,10 +180,7 @@ static u8 crc7(const u8 *bytes, unsigned int count)
 	return crc & 0x7f;
 }
 
-/*
- * SD Physical Layer 5.3: CSD[127:0] follows the eight-bit R2 prefix.
- * CRC protects the first 120 register bits, excluding that prefix.
- */
+/* CSD[127:0] follows R2's 8-bit prefix; the CRC covers its first 120 bits (SD Physical Layer 5.3) */
 static bool csd_capacity(const u8 response[17])
 {
 	const u8 *csd = response + 1;
@@ -246,11 +219,7 @@ static bool csd_capacity(const u8 response[17])
 	return true;
 }
 
-/*
- * The bit-banged clock: 2 us per edge while the card is identified (fOD, at most 400 kHz by the specification), the
- * data rate's delay once it is ready, so that a command then costs tens of microseconds, not half a millisecond, and
- * the busy poll spins a tenth as long before it sleeps.
- */
+/* Bit-bang clock: 2 us per edge while identifying (at most 400 kHz), the data rate's delay after */
 static bool clk_data_rate;
 
 static void low(void)
@@ -362,10 +331,7 @@ static bool command(u8 cmd, u32 arg)
 		by_pio = fj_hw_cmd_pio(&hw, frame, response);
 	if (by_pio >= 0) {
 		++info.cmd_pio;
-		/*
-		 * No start bit, or a capture failing its frame or CRC: the command fails as a bit-banged one would, and
-		 * every later one is bit-banged. Nothing sends again a command the card may have acted on.
-		 */
+		/* A bad capture fails the command and bit-bangs every later one; nothing is sent twice */
 		if (!by_pio || response[0] != cmd || response[5] != ((crc7(response, 5) << 1) | 1)) {
 			info.cmd_pio_on = false;
 			++info.cmd_pio_errors;
@@ -463,12 +429,7 @@ static bool command(u8 cmd, u32 arg)
 
 static bool stop_stream(void);
 
-/*
- * A read command that failed on this side, its response lost or misread, may still have set the card sending, and
- * every read after it would be refused by a card left in its data state: the PIO command machine's first board
- * trial misread about one response in 6,000 and showed it. So the card is asked its state (CMD13) and stopped
- * (CMD12) if it is sending; the read's failure stands.
- */
+/* After a failed read, CMD13, and CMD12 if the card is still sending, so later reads aren't refused */
 static void read_recover(void)
 {
 	enum fruitjam_sd_error error = info.error;
@@ -632,28 +593,14 @@ bool fruitjam_sd_init(void)
 	return true;
 }
 
-/*
- * Autopush shifts right: the first nibble occupies bits 3:0 of each word. A capture is 130 whole words - the 1,024
- * data nibbles and the 16 CRC nibbles - and a last word the receiver pushes with the end bit alone in bits 31:28.
- */
+/* Autopush shifts right: nibble 0 in bits 3:0; 130 words of data and CRC, then the end-bit word */
 static unsigned int nibble(const u32 *cap, unsigned int n) { return (cap[n / 8] >> (4 * (n % 8))) & 15; }
 static unsigned int end_nibble(const u32 *cap) { return cap[CAPTURE_WORDS - 1] >> 28; }
 /*
- * The four lanes' CRC16, bitsliced, for the write path's encode and the read path's decode alike: CRC bit k of lane l
- * at bit 4k+l of a 64-bit state S (hi, lo), a nibble n advancing all four lanes at once -
- *	f = (S >> 60) ^ n;  S = (S << 4) ^ f ^ (f << 20) ^ (f << 48)		(x^16 + x^12 + x^5 + 1)
- * - 1,024 times a sector; a nibble at a time it was most of what a sector cost the CPU.
- *
- * A word at a time: hold S with its sixteen nibbles in reverse order, R nibble j = S nibble 15-j. The feedback
- * nibble is then R's lowest, the state shifts right, and the taps land at nibbles 15, 10 and 3. For the eight
- * nibbles of a capture word v (the first at bits 3:0), f_k is R's nibble k ^ n_k and, from the fifth on, the
- * feedback of four nibbles before - the tap at nibble 3 reaches the bottom four shifts later; the taps at 10 and 15
- * take 11 and 16, past the word. So with d the low word of R ^ v the word of feedback nibbles is d ^ (d << 16), and
- * each f_k ends at nibbles 8 + k, 3 + k and k - 4:
- *	R = (R >> 32) ^ (F << 32) ^ (F << 12) ^ (F >> 16)
- * Eight operations a word for eighty. And the order suits the wire: after a sector's data R's low and high words are
- * the sixteen CRC nibbles as they are sent, bit 15 of every lane first - capture words 128 and 129. The host tests
- * check it against a bit-serial CRC of each lane.
+ * The four lanes' CRC16 (x^16 + x^12 + x^5 + 1), bitsliced: CRC bit k of lane l at bit 4k + l of a
+ * 64-bit state, nibbles held in reverse order R so a capture word v advances it in one step:
+ *	d = low word of (R ^ v); F = d ^ (d << 16); R = (R >> 32) ^ (F << 32) ^ (F << 12) ^ (F >> 16)
+ * The host tests check it against a bit-serial CRC of each lane.
  */
 static __always_inline void crc4_word(u32 *lo, u32 *hi, u32 v)
 {
@@ -669,17 +616,7 @@ static inline u32 nibswap(u32 v) { return ((v & 0x0f0f0f0fu) << 4) | ((v >> 4) &
 static inline u32 nibble_reverse(u32 v) { return __builtin_bswap32(nibswap(v)); }
 static u16 crc4_lane_of(u32 hi, u32 lo, unsigned int lane);
 
-/*
- * The read frame decoded a capture word at a time. The capture's 128 data words are packed in place - each word's
- * eight nibbles are its four bytes, each byte's two nibbles swapped (a byte's first nibble is its high half), so word
- * n becomes output word n - while the four lanes' CRC advances a word at a time (crc4_word); then the 512 bytes go
- * to their destination in one copy. The destination is the one fj_hw_out_prepare() gives: in the kernel, a sector
- * in PSRAM is written through the XIP cache's uncached alias with its lines discarded, since stores into a fresh
- * page through the cache each fill a line first. A store through the alias joins the open burst only if it comes
- * soon after the last, so one copy of back-to-back stores, not a store an iteration of the packing loop. The CRC is
- * right when the state is the next two capture words (128 and 129, untouched); the sixteen received CRC nibbles are
- * gathered per lane for the record, and on a mismatch the state goes back to crc4_lane_of()'s order to name the lane.
- */
+/* Decode a capture: unpack nibbles to bytes in place while the CRC advances, then one copy out */
 static int decode(u32 *cap, u8 out[512])
 {
 	u8 *dst;
@@ -711,10 +648,7 @@ static int decode(u32 *cap, u8 out[512])
 }
 
 #ifdef __KERNEL__
-/*
- * The captures are memory the DMA writes and the CPU then reads. dmac_inv_range is not exported, so the
- * invalidate is dma_unmap_area(DMA_FROM_DEVICE).
- */
+/* dmac_inv_range is not exported: invalidate with dma_unmap_area(DMA_FROM_DEVICE) */
 static void fj_sd_dma_sync_for_device(u32 *cap, unsigned int words)
 {
 	dmac_flush_range(cap, (void *)(cap + words));
@@ -733,10 +667,7 @@ static void fj_sd_dma_sync_for_device(u32 *cap, unsigned int words) { (void)cap;
 static void fj_sd_dma_sync_for_cpu(u32 *cap, unsigned int words) { (void)cap; (void)words; }
 #endif
 
-/*
- * CMD6's 64-byte status, checked a bit at a time: it is read once a bring-up. Lane l carries bit l of every nibble:
- * 128 data bits, then its CRC16 (CCITT, 0x1021) most significant bit first. The lane whose CRC fails, or -1.
- */
+/* CMD6's 64-byte status, a lane at a time: 128 data bits, then CRC16 (0x1021). The failing lane, or -1 */
 static int status_bad_lane(const u32 *cap)
 {
 	unsigned int lane, n;
@@ -763,10 +694,7 @@ static u8 status_byte(const u32 *cap, unsigned int k) { return (u8)(nibble(cap, 
 /* Whether the last switch_status reached the card: its command answered, so the card may have switched. */
 static bool switch_sent;
 
-/*
- * CMD6 and its 64-byte status (the mode 0 query, and a trial's switch): the status rides the data lines like a block,
- * so the receiver takes it with X = 144 into the capture's first 19 words. FJ_SD_OK, or what failed.
- */
+/* CMD6 and its 64-byte status, received like a block into the capture's first 19 words */
 static enum fruitjam_sd_error switch_status(u32 arg)
 {
 	enum fruitjam_sd_error error = FJ_SD_OK;
@@ -801,10 +729,7 @@ static enum fruitjam_sd_error switch_status(u32 arg)
 	return error;
 }
 
-/*
- * Asked once the card is in transfer state, before anything reads it. A card that does not list class 10 is not
- * asked; one that answers wrongly is recorded and left as it was: only fruitjam_sd_hs_train() switches.
- */
+/* Ask the card's speed classes once in transfer state; only fruitjam_sd_hs_train() switches */
 static void ask_speed(void)
 {
 	unsigned int ccc = (unsigned int)info.csd[4] << 4 | info.csd[5] >> 4;
@@ -910,15 +835,7 @@ size_t fruitjam_sd_read(u64 lba, u8 out[512])
 	return ok ? 512 : 0;
 }
 
-/*
- * CMD18: n sectors from lba as one stream, sector i decoded into outs[i]. The card sends block after block until
- * CMD12. The receiver waits for each block's start bit and pushes the block as 131 words; the DMA takes a block into
- * one capture while the CPU decodes the one before from the other, and when the DMA has nowhere to put a word the
- * receiver stalls with the clock held, so the card waits for the host, never the host for a card that will not
- * wait. One command and one access latency for the run where CMD17 paid both a sector. A run through the card's last
- * sector goes a sector at a time: CMD12 can find the card already reading the block past its end, which it reports
- * as OUT_OF_RANGE.
- */
+/* CMD18: n sectors as one stream, double-buffered; a run that ends at the card's last sector goes singly */
 static bool stop_stream(void)
 {
 	u64 busy_end;
@@ -1064,10 +981,7 @@ size_t fruitjam_sd_read_v(u64 lba, u8 *const outs[], unsigned int n)
 				ok = fail(FJ_SD_DMA_PARTIAL);
 			if (!ok)
 				break;
-			/*
-			 * The next block's words go to the other capture while this one is decoded. The chain
-			 * channel copies that descriptor onto DMA 0; this loop does not write DMA 0's registers.
-			 */
+			/* The next block goes to the other capture; the chain channel reprograms DMA 0 */
 			if (i + 1u < n) {
 				fj_sd_dma_sync_for_device(buf[(i + 1u) & 1u], CAPTURE_WORDS);
 				sd_chain_arm(buf[(i + 1u) & 1u]);
@@ -1090,10 +1004,7 @@ size_t fruitjam_sd_read_v(u64 lba, u8 *const outs[], unsigned int n)
 			if (!ok)
 				break;
 #ifdef __KERNEL__
-			/*
-			 * A preemption point between blocks, as between a CMD25 write's: the receiver holds the clock
-			 * once the next block has filled the FIFO, and the card waits for it.
-			 */
+			/* Preemption point: the receiver holds the clock, so the card waits */
 			if (i + 1u < n)
 				cond_resched();
 #endif
@@ -1128,13 +1039,7 @@ static u16 crc4_lane_of(u32 hi, u32 lo, unsigned int lane)
 	return c;
 }
 
-/*
- * A write frame as the words the transmitter shifts, low nibble first: the start nibble, the 1,024 data nibbles (a
- * byte's high half first), the sixteen CRC nibbles (bit 15 of every lane first; DAT lane i carries lane i) and the
- * end nibble - 1,042 in 131 words. Built a word at a time from the bytes: the data words are the capture's order
- * (nibswap), their CRC is crc4_word, and the start nibble puts each one four bits up, its top nibble carried into
- * the next.
- */
+/* A write frame, low nibble first: start, 1,024 data, 16 CRC and end nibbles in 131 words */
 static void encode_frame(const u8 in[512], u32 frame[CAPTURE_WORDS], u16 crc_out[4])
 {
 	u32 lo = 0, hi = 0, carry = 0;		/* carry: the start nibble, then each word's top nibble */
@@ -1177,11 +1082,7 @@ static void write_abort(void)
 	(void)command(12, 0);
 }
 
-/*
- * A frame to the card: the PIO transmitter overlaid on state machine 1, fed by the DMA; one silent retry, counted
- * with its diag so a residual failure stays visible; then the bit-banged SIO path. The frame is in one of the
- * lease's captures.
- */
+/* Send a frame by PIO and DMA, one counted retry, then by bit-banged SIO */
 static void shift_frame(const u32 *frame)
 {
 	unsigned int i;
@@ -1258,10 +1159,7 @@ static bool read_token(void)
 	return others_idle || fail(FJ_SD_FRAME);
 }
 
-/*
- * The card programs: DAT0 held low until it is done. The clock runs a poll at a time, and sleeps every 64 polls, so
- * the CPU is not held while the card programs. Whether it let go within the bound.
- */
+/* Wait while DAT0 is low (the card programs), sleeping every 64 polls; whether it let go in time */
 static bool wait_release(void)
 {
 	u64 end = fj_hw_now() + (READ_US * 50u);
@@ -1290,11 +1188,7 @@ static bool wait_release(void)
 
 static const u8 hs_periods[FRUITJAM_SD_HS_RUNGS] = { 13, 10, 8, 7 };	/* SYS cycles a bit: 24.9 to 46.3 MHz */
 
-/*
- * A sector's checksum against its default-speed read: FNV-1a, the multiply making it order-sensitive. A rotate-and-xor
- * sum is linear - every word's rotation repeats after 32 words - so a sector of four 128-byte runs that cancel sums
- * to zero, and would hide a stale reference.
- */
+/* FNV-1a: order-sensitive, so cancelling runs can't hide a stale sector */
 static u32 sector_sum(const u8 *b)
 {
 	u32 sum = 2166136261u;
@@ -1305,10 +1199,7 @@ static u32 sector_sum(const u8 *b)
 	return sum;
 }
 
-/*
- * Every data line toggles across at least a quarter of the sector's 1,024 nibbles: a line that never changes cannot
- * fail in the card's changing window, and a sweep over it would measure the eye too wide.
- */
+/* Every data line toggles in at least a quarter of the nibbles, or a sweep reads its eye too wide */
 static bool sector_rich(const u8 *b)
 {
 	unsigned int toggles[4] = { 0, 0, 0, 0 }, n, lane, prev = b[0] >> 4;
@@ -1375,10 +1266,7 @@ static bool hs_exact(u8 *scratch, const u32 *sum)
 	return true;
 }
 
-/*
- * The same as one CMD18 stream: the receiver stalls when the decode falls behind, so the push after the sample is
- * exercised under back-pressure.
- */
+/* As one CMD18 stream, so the sample point is tested under back-pressure */
 static bool hs_stream_exact(u8 *scratch, const u32 *sum)
 {
 	u8 *outs[FRUITJAM_SD_HS_SECTORS];
@@ -1400,10 +1288,7 @@ static void hs_receiver(unsigned int r)
 	fj_hw_rx_apply(&hw);
 }
 
-/*
- * The transmitter at the kept rung, kept only if a sector written there reads back exact. `lba` is one no
- * filesystem owns (the bring-up's: the sector below the first partition); its contents are not kept.
- */
+/* Keep the transmitter's rung only if a sector written there reads back exact; lba is unowned scratch */
 static void hs_tx(u8 *scratch, u64 lba)
 {
 	u8 *want = scratch, *got = scratch + 512;
@@ -1424,15 +1309,9 @@ static void hs_tx(u8 *scratch, u64 lba)
 }
 
 /*
- * High speed, trained on the board. CMD6 in mode 1 switches group 1 to function 1, and the card then drives its data
- * within 14 ns of the rising edge, so the receiver moves to divider 1, and each rung of the ladder - 13, 10, 8 and 7
- * cycles a bit - sweeps the sample point over the sectors, each read by CMD17 against its default-speed sum. The
- * middle of a rung's longest run of points that read every sector exact is kept and read again as a CMD18 stream;
- * the ladder stops at a rung whose run is shorter than three. The card answers the switch in the old timing and the
- * switch back in the new, so the switch back is read through the lowest kept rung; then the shipped receiver reads
- * the sectors again. With keep the card stays instead at the highest rung whose kept point read the stream exact,
- * once the sectors read exact there again: the default moves only on that evidence. The engine's lease is held
- * throughout, so every other reader waits.
+ * High speed, trained on the board: switch with CMD6, then for each rung (13, 10, 8, 7 cycles a bit)
+ * sweep the sample point and keep the middle of the longest exact run. With keep, the card stays at
+ * the highest rung whose stream read back exact. Holds the engine's lease throughout.
  */
 bool fruitjam_sd_hs_train(u8 *scratch, bool keep, u64 write_lba)
 {
@@ -1613,11 +1492,7 @@ size_t fruitjam_sd_write(u64 lba, const u8 in[512])
 	return ok ? 512 : 0;
 }
 
-/*
- * CMD25, as a CMD18 stream is read: block i+1 is encoded into the other capture while the card programs block i, so
- * the encode comes out of the card's busy time, not after it. Block 0 is encoded before the command, as a single
- * write's is.
- */
+/* CMD25: block i+1 is encoded while the card programs block i */
 size_t fruitjam_sd_write_n(u64 lba, const u8 *in, unsigned int n)
 {
 	u32 *buf[CAPTURE_BUFFERS] = { capture, capture + CAPTURE_WORDS };
@@ -1682,12 +1557,7 @@ size_t fruitjam_sd_write_n(u64 lba, const u8 *in, unsigned int n)
 			break;
 		++info.good_writes;
 #ifdef __KERNEL__
-		/*
-		 * A preemption point between the blocks of a multi-block write: the card waits for the next block's
-		 * start bit for as long as the host takes, and the busy wait after a block already sleeps. Without it a
-		 * 16-sector run is about 12 ms that nothing of the same or lower priority can interrupt: an interrupt
-		 * returning into kernel code does not reschedule on this core.
-		 */
+		/* Preemption point between blocks: the card waits for the next start bit */
 		if (i + 1 < n)
 			cond_resched();
 #endif
