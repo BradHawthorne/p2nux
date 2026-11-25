@@ -171,6 +171,61 @@
       "source": "kernel/files/drivers/net/fruitjam_c6/fruitjam_c6_nic.c",
       "destination": "drivers/net/fruitjam_c6/fruitjam_c6_nic.c",
       "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/video/fruitjam_hstx/Kconfig",
+      "destination": "drivers/video/fruitjam_hstx/Kconfig",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/video/fruitjam_hstx/Makefile",
+      "destination": "drivers/video/fruitjam_hstx/Makefile",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/video/fruitjam_hstx/fruitjam_hstx.c",
+      "destination": "drivers/video/fruitjam_hstx/fruitjam_hstx.c",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/video/fruitjam_hstx/fruitjam_hstx.h",
+      "destination": "drivers/video/fruitjam_hstx/fruitjam_hstx.h",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/video/fruitjam_hstx/fruitjam_hstx_con.c",
+      "destination": "drivers/video/fruitjam_hstx/fruitjam_hstx_con.c",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/video/fruitjam_hstx/fruitjam_hstx_drv.c",
+      "destination": "drivers/video/fruitjam_hstx/fruitjam_hstx_drv.c",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/video/fruitjam_hstx/fruitjam_hstx_drv.h",
+      "destination": "drivers/video/fruitjam_hstx/fruitjam_hstx_drv.h",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/video/fruitjam_hstx/fruitjam_hstx_hw.h",
+      "destination": "drivers/video/fruitjam_hstx/fruitjam_hstx_hw.h",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/video/fruitjam_hstx/fruitjam_hstx_regs.h",
+      "destination": "drivers/video/fruitjam_hstx/fruitjam_hstx_regs.h",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/video/fruitjam_hstx/fruitjam_hstx_text.c",
+      "destination": "drivers/video/fruitjam_hstx/fruitjam_hstx_text.c",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/video/fruitjam_hstx/fruitjam_hstx_text.h",
+      "destination": "drivers/video/fruitjam_hstx/fruitjam_hstx_text.h",
+      "mode": "0644"
     }
   ]
 }

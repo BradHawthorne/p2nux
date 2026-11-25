@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Brad Hawthorne
+
+config FRUITJAM_HSTX
+	bool "Adafruit Fruit Jam display (DVI over HSTX)"
+	depends on ARCH_FRUITJAM && SOC_RP2350 && OF
+	help
+	  The Fruit Jam's DVI output: a 1280x720 60 Hz picture of a
+	  16-level grey plane, four bits a pixel, kept in SRAM from
+	  0x20000000. The HSTX and DMA channels 3, 4, 5, 9 and 10 play
+	  each frame with no CPU work; the frame's end is DMA interrupt 0.
+	  It runs only with clk_sys at 324 MHz, as the device tree's
+	  /sysclk says. No DRM, no fbdev.
+
+config FRUITJAM_HSTX_CONSOLE
+	bool "Adafruit Fruit Jam display console and tty (ttyFJ0)"
+	depends on FRUITJAM_HSTX && TTY
+	select FONT_SUPPORT
+	select FONT_8x16
+	help
+	  A text console on the display (console=ttyFJ0) and a tty for a
+	  shell on it (/dev/ttyFJ0), drawn with the kernel's VGA 8x16 font.
+	  Scrolling remaps the scanout's rows instead of moving pixels.
+	  Not the VT layer, not fbcon.

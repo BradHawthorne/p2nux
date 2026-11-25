@@ -1,0 +1,25 @@
+diff --git a/drivers/video/Kconfig b/drivers/video/Kconfig
+index a7144d275f54e295c530e50012472ade1169ccd4..f556d86ea6ecd76834d190d03bbc1fce4480ffc2 100644
+--- a/drivers/video/Kconfig
++++ b/drivers/video/Kconfig
+@@ -50,6 +50,8 @@ endmenu
+ 
+ source "drivers/video/backlight/Kconfig"
+ 
++source "drivers/video/fruitjam_hstx/Kconfig"
++
+ config VGASTATE
+        tristate
+        default n
+diff --git a/drivers/video/Makefile b/drivers/video/Makefile
+index ffbac4387c670b7403690dd21dcc9cf633debb42..2d2c0510068cd5236aaed99b07c564ba67d039ca 100644
+--- a/drivers/video/Makefile
++++ b/drivers/video/Makefile
+@@ -16,6 +16,7 @@ obj-$(CONFIG_LOGO)		  += logo/
+ obj-y				  += backlight/
+ 
+ obj-y				  += fbdev/
++obj-$(CONFIG_FRUITJAM_HSTX)	  += fruitjam_hstx/
+ 
+ obj-$(CONFIG_VIDEOMODE_HELPERS) += display_timing.o videomode.o
+ ifeq ($(CONFIG_OF),y)

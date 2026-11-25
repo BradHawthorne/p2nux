@@ -419,7 +419,42 @@ pings in 10 minutes, all answered (the router 19 ms on average, one.one.one.one 
 `10-fruitjam-dev` is the development build's option, `CONFIG_FRUITJAM_DEV`, and everything it turns on: `reboot
 bootsel` and `reboot hang`, the BOOTSEL restart when a host sets the USB-CDC console to 1200 baud, `/proc/fjudc`'s
 re-arm switch, and ACCESSCTRL left open to the debugger. It is ours for good: never sent, never in a release, and
-built only by `rp2350-wifi-dev`. It changes `mach-fruitjam/Kconfig`, `rp2350.c` and `udc-rp2350.c` by line (the
+switched on only by the development identities (`rp2350-wifi-dev`, `rp2350-display-dev`). It changes
+`mach-fruitjam/Kconfig`, `rp2350.c` and `udc-rp2350.c` by line (the
 series' split files), so layers 04-05 hold what a production build compiles and the upstream copy has no lab code.
 The production form was cut by `unifdef -UCONFIG_FRUITJAM_DEV`, with ACCESSCTRL's lock folded to its production
 value by hand: a production build compiles the same code before and after the move.
+
+## Layer 11: the Fruit Jam's display
+
+`11-fruitjam-display` adds `drivers/video/fruitjam_hstx/` and hooks it into `drivers/video`'s Kconfig and Makefile.
+It is ours: not sent, upstream none.
+
+- **The scanout** (`FRUITJAM_HSTX`): DVI out of the HSTX at 1280x720, 60.000 Hz (a 1440x750 raster at a 64.8 MHz
+  pixel clock, clk_hstx = clk_sys = 324 MHz), from a 4-bit grey plane of 460,800 bytes at the bottom of SRAM. DMA
+  channels 3, 4, 5, 9 and 10 play a 5,880-word frame table, frame after frame, with no CPU work. The frame's end is
+  DMA interrupt 0, which counts frames, latches a CRC of the plane and applies a pending scroll in the blank.
+- **The console and tty** (`FRUITJAM_HSTX_CONSOLE`): `console=ttyFJ0` puts printk on the screen, and `/dev/ttyFJ0`
+  is a tty, 160x45 cells of the kernel's VGA 8x16 font. Scrolling remaps the frame table's rows; no pixels move.
+  Not the VT layer, not fbcon, not fbdev or DRM.
+- **SRAM**: the plane from 0x20000000, then the command lists, the restart, latch and seed words, and the table, to
+  0x2007ad00, below the SD card's captures. `fruitjam_hstx_hw.h` asserts the order at build time.
+- **Tests**: `tools/tests/test_fruitjam_hstx.py` builds the pure-C parts on the host (the modes and table, the text
+  layer, the register words) under ASan and UBSan, and at -O2.
+
+### Checked 2026-11-25
+
+- **Builds:** both identities build byte for byte from two fresh trees:
+  - `rp2350-display` `ac0cd3c1`, 2,422,044 bytes, 8,856 more than `rp2350-wifi`;
+  - `rp2350-display-dev` `0afd3db3`.
+
+  They have `rp2350-wifi`'s 23 warnings and none of their own, and the other identities keep their hashes.
+- **On the Fruit Jam:** `rp2350-display-dev` ran against `rp2350-wifi-dev`, with the same stub (its bootargs plus
+  `console=ttyFJ0`).
+  - The display probed and the mode came up at 60.000 Hz.
+  - The boot log and a line written to `/dev/ttyFJ0` were on the screen, grabbed by an HDMI capture box.
+  - No BUG, and the crash path still reached BOOTSEL in 29 s.
+  - The before kernel showed no picture.
+- **Not yet checked:**
+  - the frame timing under Wi-Fi traffic;
+  - a shell on `ttyFJ0`: the init starts its shell on the USB serial port.

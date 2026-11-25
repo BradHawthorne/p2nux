@@ -26,6 +26,8 @@ Each identity names the layers it is built on
 | `rp2350-sd` | 01-08 | the same, with the SD card slot as `/dev/fjsd` and its partitions |
 | `rp2350-wifi` | 01-09 | the same, with IPv4 networking and the ESP32-C6, running c6-nic, as `wlan0` and `/dev/c6ctl` |
 | `rp2350-wifi-dev` | 01-10 | the development build of `rp2350-wifi`: `FRUITJAM_DEV` on (layer 10), open and instrumented for a bench; never released |
+| `rp2350-display` | 01-11 | `rp2350-wifi` with the display and its console, `ttyFJ0` (layer 11) |
+| `rp2350-display-dev` | 01-11 | the development build of `rp2350-display`; never released |
 
 ## The pin and the submission base
 

@@ -1,5 +1,5 @@
 {
-  "_doc": "The kernel delta as an ordered series (tools/kernel-layers.py). Each layer is kernel/layers/<name>.patch, applied in order to the pinned archive, plus the owned files it installs. Owned files that several layers write are listed under 'split': the patches carry them, and the series ends at the repository's copy. Layers 01-03 are mainline fixes the platform needs; 04-05 are layer 1, the RP2350 SoC core and its USB-CDC console; 06 is generic v7-M and v8-M Mainline fault handling, user faults as signals and a kernel stack overflow as a panic; 07 is a backport of someone else's fix, carried unchanged until the pinned stable release has it; 08 is the Fruit Jam's SD card slot as a block device; 09 is its ESP32-C6, running c6-nic, as wlan0; 10 is the development build's switches, ours for good, over the production form 04-05 carry (docs/layers.md).",
+  "_doc": "The kernel delta as an ordered series (tools/kernel-layers.py). Each layer is kernel/layers/<name>.patch, applied in order to the pinned archive, plus the owned files it installs. Owned files that several layers write are listed under 'split': the patches carry them, and the series ends at the repository's copy. Layers 01-03 are mainline fixes the platform needs; 04-05 are layer 1, the RP2350 SoC core and its USB-CDC console; 06 is generic v7-M and v8-M Mainline fault handling, user faults as signals and a kernel stack overflow as a panic; 07 is a backport of someone else's fix, carried unchanged until the pinned stable release has it; 08 is the Fruit Jam's SD card slot as a block device; 09 is its ESP32-C6, running c6-nic, as wlan0; 10 is the development build's switches, ours for good, over the production form 04-05 carry; 11 is the display and its console (docs/layers.md).",
   "layers": [
     {
       "name": "01-nommu-mremap-vma-tree",
@@ -105,6 +105,25 @@
       "what": "the development build's switches (CONFIG_FRUITJAM_DEV): the BOOTSEL and hang restarts, the 1200-baud BOOTSEL touch on the USB-CDC console, /proc/fjudc's re-arm switch, and ACCESSCTRL left open to the debugger; layers 04-05 carry the production form of the files it changes",
       "upstream": "none: a developer's bench only, never sent and never in a release",
       "owned": []
+    },
+    {
+      "name": "11-fruitjam-display",
+      "group": "ours",
+      "what": "the Fruit Jam's DVI output: a 1280x720 grey plane played by HSTX and DMA with no CPU in the frame loop, and a text console and tty on it (ttyFJ0)",
+      "upstream": "none",
+      "owned": [
+        "drivers/video/fruitjam_hstx/Kconfig",
+        "drivers/video/fruitjam_hstx/Makefile",
+        "drivers/video/fruitjam_hstx/fruitjam_hstx.c",
+        "drivers/video/fruitjam_hstx/fruitjam_hstx.h",
+        "drivers/video/fruitjam_hstx/fruitjam_hstx_con.c",
+        "drivers/video/fruitjam_hstx/fruitjam_hstx_drv.c",
+        "drivers/video/fruitjam_hstx/fruitjam_hstx_drv.h",
+        "drivers/video/fruitjam_hstx/fruitjam_hstx_hw.h",
+        "drivers/video/fruitjam_hstx/fruitjam_hstx_regs.h",
+        "drivers/video/fruitjam_hstx/fruitjam_hstx_text.c",
+        "drivers/video/fruitjam_hstx/fruitjam_hstx_text.h"
+      ]
     }
   ],
   "split": [
