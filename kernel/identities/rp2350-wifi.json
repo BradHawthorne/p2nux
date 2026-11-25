@@ -9,6 +9,6 @@
     "KBUILD_BUILD_HOST": "fruitjam"
   },
   "expect": {
-    "image_sha256": "eda72bf3f197dca909aaad887a6e475f8ee23511f513fc4df83ce747e4454bcb"
+    "image_sha256": "ac166865a1b98773fb45d3fdd08f3a3c8419865223f73b50a067b9cb12b80c6c"
   }
 }
