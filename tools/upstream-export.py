@@ -18,6 +18,10 @@ Commands:
       conflict stops it;
       OUT/patches: git format-patch of the series; OUT/report.json: each patch's checks. Exit 1 if a check fails.
   check OUT       the checks again on OUT/patches, after a hand edit of OUT/tree's commits has been re-exported
+  build OUT IDENTITY [--jobs N] [--w1]
+      every prefix of the series built: the base with the prerequisites, then each patch, in OUT/tree, with the
+      identity's configuration through olddefconfig and the pinned toolchain, incrementally in OUT/build;
+      OUT/builds.json has each prefix's exit and warnings, OUT/build-NN.log its log. Exit 1 if a prefix fails.
 
 The checks: no internal reference (a record, an ADR, a run directory, this project's name, a repository trailer, a
 lab switch) in a message or an added line, and checkpatch.pl --strict --no-signoff from the base tree. The owner's
@@ -267,6 +271,47 @@ def seed_preimages(tree, view, patches):
     return len(want)
 
 
+def cmd_build(args):
+    view = kt.RepoView()
+    out = Path(args.out).resolve()
+    tree, obj = out / "tree", out / "build"
+    start = (out / "start").read_text().strip()
+    head = git(tree, "rev-parse", "HEAD").stdout.decode().strip()
+    commits = [start] + git(tree, "rev-list", "--reverse", f"{start}..{head}").stdout.decode().split()
+    ident = view.json(f"kernel/identities/{args.identity}.json")
+    cfg = view.read(ident["config"])
+    pin = view.json(kt.pin_rel(view))
+    env = dict(kt.os.environ)
+    env["PATH"] = str(kt.paths.expand(pin["toolchain_bin"])) + kt.os.pathsep + env["PATH"]
+    make = ["make", "-C", str(tree), f"O={obj}", "ARCH=arm", f"CROSS_COMPILE={pin['cross_compile']}", "PAHOLE="]
+    if args.w1:
+        make.append("W=1")
+    obj.mkdir(exist_ok=True)
+    results, failed = [], False
+    try:
+        for n, c in enumerate(commits):
+            git(tree, "checkout", "-q", "--detach", c)
+            (obj / ".config").write_bytes(cfg)
+            log = out / f"build-{n:02d}.log"
+            with open(log, "wb") as fh:
+                r = subprocess.run(make + ["olddefconfig"], env=env, stdout=fh, stderr=subprocess.STDOUT)
+                if not r.returncode:
+                    target = kt.image_target(obj / ".config")
+                    r = subprocess.run(make + [f"-j{args.jobs}", target], env=env, stdout=fh, stderr=subprocess.STDOUT)
+            text = log.read_text(errors="replace")
+            warnings = sorted({ln.strip() for ln in text.splitlines() if ": warning: " in ln})
+            subject = git(tree, "log", "-1", "--format=%s", c).stdout.decode().strip()
+            results.append({"prefix": n, "commit": c[:12], "subject": subject, "exit": r.returncode,
+                            "warnings": warnings, "log": log.name})
+            failed |= r.returncode != 0
+            print(f"{'ok  ' if not r.returncode else 'FAIL'} {n:02d} {c[:12]} {subject[:60]}: "
+                  f"exit {r.returncode}, {len(warnings)} warnings")
+    finally:
+        git(tree, "checkout", "-q", "--detach", head)
+    (out / "builds.json").write_text(json.dumps(results, indent=1) + "\n")
+    return 1 if failed else 0
+
+
 def cmd_export(args):
     view = kt.RepoView()
     plan_path = Path(args.plan)
@@ -296,6 +341,7 @@ def cmd_export(args):
     if pre:
         git(tree, *ident, "commit", "-q", "-m", "prerequisites, sent ahead (not exported)")
     start = git(tree, "rev-parse", "HEAD").stdout.decode().strip()
+    (out / "start").write_text(start + "\n")
     for (e, patch, files), msg in zip(pats, messages):
         merged += [f"{msg.splitlines()[0]}: {f}" for f in apply_change(tree, patch, files, three_way)]
         git(tree, *ident, "commit", "-q", "-F", "-", data=msg.encode())
@@ -321,11 +367,18 @@ def main():
     p.add_argument("--base-ref")
     p = sub.add_parser("check")
     p.add_argument("out")
+    p = sub.add_parser("build")
+    p.add_argument("out")
+    p.add_argument("identity")
+    p.add_argument("--jobs", type=int, default=8)
+    p.add_argument("--w1", action="store_true")
     args = ap.parse_args()
     if args.cmd == "export":
         if bool(args.base_git) != bool(args.base_ref):
             ap.error("--base-git and --base-ref go together")
         return cmd_export(args)
+    if args.cmd == "build":
+        return cmd_build(args)
     return check(Path(args.out).resolve())
 
 
