@@ -1,0 +1,24 @@
+{
+ "_doc": "RFC v1, the RP2350 platform: layer 1 (04-05) cut into patches for tools/upstream-export.py. The prerequisites are layer 04's mainline fixes, sent ahead of the platform on their own (CONTROL and EXTEXCLALL to linux-arm-kernel 2026-11-24; the NVIC's IPR offset and pfn_valid still to send); they are applied to the base and not exported.",
+ "from": "Brad Hawthorne <brad@sim.vu>",
+ "subject_prefix": "RFC PATCH",
+ "prerequisites": [
+  {"layer": "04-rp2350-soc", "what": "the NVIC's IPR offset", "paths": ["drivers/irqchip/irq-nvic.c"]},
+  {"layer": "04-rp2350-soc", "what": "pfn_valid on a no-MMU v7-M kernel", "paths": ["arch/arm/Kconfig#1"]},
+  {"layer": "04-rp2350-soc", "what": "Cortex-M33 ACTLR.EXTEXCLALL; CONTROL before the SVC",
+   "paths": ["arch/arm/include/asm/v7m.h", "arch/arm/mm/proc-v7m.S"]}
+ ],
+ "patches": [
+  {"layer": "04-rp2350-soc", "message": "rfc-v1/01-msplim.txt",
+   "paths": ["arch/arm/Kconfig#2", "arch/arm/kernel/entry-v7m.S", "arch/arm/kernel/irq.c",
+             "arch/arm/lib/call_with_stack.S"]},
+  {"layer": "04-rp2350-soc", "message": "rfc-v1/02-machine.txt",
+   "paths": ["arch/arm/Kconfig#3,4", "arch/arm/Makefile", "arch/arm/mach-fruitjam/*"]},
+  {"layer": "04-rp2350-soc", "message": "rfc-v1/03-timer.txt",
+   "paths": ["drivers/clocksource/Makefile", "drivers/clocksource/timer-rp2350.c"]},
+  {"layer": "04-rp2350-soc", "message": "rfc-v1/04-dts.txt",
+   "paths": ["arch/arm/boot/dts/fruitjam-minimal.dts"]},
+  {"layer": "05-rp2350-udc", "message": "rfc-v1/05-udc.txt",
+   "paths": ["drivers/usb/gadget/udc/*"]}
+ ]
+}

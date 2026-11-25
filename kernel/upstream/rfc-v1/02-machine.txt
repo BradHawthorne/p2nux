@@ -1,0 +1,9 @@
+ARM: fruitjam: Add the Adafruit Fruit Jam
+
+The Adafruit Fruit Jam is a board built on the Raspberry Pi RP2350B: two
+Cortex-M33 cores (Armv8-M Mainline, no MMU), with PSRAM for the
+kernel's memory. The kernel runs in place from flash, on one core.
+
+Add the machine and SOC_RP2350, which the chip's drivers depend on:
+restart through the watchdog, ACCESSCTRL set up at boot, and the
+divide-by-zero trap.

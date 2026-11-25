@@ -1,0 +1,5 @@
+usb: gadget: udc: Add the RP2350 USB device controller
+
+The RP2350's USB controller in device mode, in the gadget framework:
+the control endpoint and the bulk and interrupt endpoints, enough for
+g_serial's CDC ACM console.

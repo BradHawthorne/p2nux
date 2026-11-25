@@ -1,0 +1,5 @@
+clocksource: Add the RP2350 timer
+
+The RP2350's TIMER0 is a 64-bit microsecond counter with four alarms.
+Register it as the clocksource and sched_clock, and one alarm as the
+clockevent, through the OF timer framework.

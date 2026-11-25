@@ -1,0 +1,10 @@
+ARM: v7m: Bound the main stack with MSPLIM on Armv8-M Mainline
+
+Armv8-M Mainline cores have MSPLIM, a lower limit for the main stack: a
+push below it is a UsageFault (STKOF) and writes nothing.
+
+Add ARMV8M_STACK_LIMIT for platforms with such a core. The entry code,
+__switch_to() and call_with_stack() then keep MSPLIM at the base of the
+stack in use: the limit is cleared before each switch of stack and set
+to the new stack's base after it. The IRQ stack's base is kept in
+irq_stack_limit, as that stack may be smaller than THREAD_SIZE.
