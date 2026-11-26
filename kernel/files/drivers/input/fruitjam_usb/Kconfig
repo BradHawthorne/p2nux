@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Brad Hawthorne
+
+config FRUITJAM_USB
+	bool "Adafruit Fruit Jam USB host keyboards and mice"
+	depends on ARCH_FRUITJAM && SOC_RP2350 && INPUT=y
+	help
+	  The Fruit Jam's USB-A ports: a full-speed USB host made of PIO0's
+	  four state machines, a frame clock on PIO2 state machine 0, and
+	  DMA channels 1, 2, 6, 7, 8 and 11, with buffers in SRAM and the
+	  USB controller's DPRAM. It drives the board's hub and the boot
+	  protocol keyboards and mice behind it, low or full speed, hot
+	  plugged. Each becomes an input device (/dev/input/event* with
+	  INPUT_EVDEV). Not the kernel's USB core; no other device class.
+	  It runs only with clk_sys at 324 MHz, as the device tree's
+	  /sysclk says.

@@ -1,0 +1,14 @@
+{
+  "_doc": "The whole series, 01-12, with the Fruit Jam's USB host (layer 12): rp2350-display's config plus the input core, evdev, FRUITJAM_USB and the console's keyboard (FRUITJAM_HSTX_CONSOLE_KEYS), with the input core's other defaults off (no HID core, serio, mousedev or PS/2 drivers), so keyboards type into ttyFJ0 and keyboards and mice are /dev/input/event*.",
+  "upto": "12-fruitjam-usb",
+  "config": "kernel/identities/rp2350-input.config",
+  "kbuild": {
+    "KBUILD_BUILD_TIMESTAMP": "p2nux profile build",
+    "KBUILD_BUILD_VERSION": "1",
+    "KBUILD_BUILD_USER": "p2nux",
+    "KBUILD_BUILD_HOST": "fruitjam"
+  },
+  "expect": {
+    "image_sha256": "369c3e1ee7917dfd2404e8dec5e211db556ce1bdd9f14e5b02ff8bb986b24bff"
+  }
+}

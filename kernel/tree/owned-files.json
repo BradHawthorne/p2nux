@@ -226,6 +226,126 @@
       "source": "kernel/files/drivers/video/fruitjam_hstx/fruitjam_hstx_text.h",
       "destination": "drivers/video/fruitjam_hstx/fruitjam_hstx_text.h",
       "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/video/fruitjam_hstx/fruitjam_hstx_keymap.c",
+      "destination": "drivers/video/fruitjam_hstx/fruitjam_hstx_keymap.c",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/video/fruitjam_hstx/fruitjam_hstx_keymap.h",
+      "destination": "drivers/video/fruitjam_hstx/fruitjam_hstx_keymap.h",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/video/fruitjam_hstx/fruitjam_hstx_keys.c",
+      "destination": "drivers/video/fruitjam_hstx/fruitjam_hstx_keys.c",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/input/fruitjam_usb/Kconfig",
+      "destination": "drivers/input/fruitjam_usb/Kconfig",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/input/fruitjam_usb/Makefile",
+      "destination": "drivers/input/fruitjam_usb/Makefile",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/input/fruitjam_usb/fruitjam_usb_enum.c",
+      "destination": "drivers/input/fruitjam_usb/fruitjam_usb_enum.c",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/input/fruitjam_usb/fruitjam_usb_enum.h",
+      "destination": "drivers/input/fruitjam_usb/fruitjam_usb_enum.h",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/input/fruitjam_usb/fruitjam_usb_host.c",
+      "destination": "drivers/input/fruitjam_usb/fruitjam_usb_host.c",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/input/fruitjam_usb/fruitjam_usb_host.h",
+      "destination": "drivers/input/fruitjam_usb/fruitjam_usb_host.h",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/input/fruitjam_usb/fruitjam_usb_hub.c",
+      "destination": "drivers/input/fruitjam_usb/fruitjam_usb_hub.c",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/input/fruitjam_usb/fruitjam_usb_hub.h",
+      "destination": "drivers/input/fruitjam_usb/fruitjam_usb_hub.h",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/input/fruitjam_usb/fruitjam_usb_hw.h",
+      "destination": "drivers/input/fruitjam_usb/fruitjam_usb_hw.h",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/input/fruitjam_usb/fruitjam_usb_input.c",
+      "destination": "drivers/input/fruitjam_usb/fruitjam_usb_input.c",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/input/fruitjam_usb/fruitjam_usb_input.h",
+      "destination": "drivers/input/fruitjam_usb/fruitjam_usb_input.h",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/input/fruitjam_usb/fruitjam_usb_kbd.c",
+      "destination": "drivers/input/fruitjam_usb/fruitjam_usb_kbd.c",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/input/fruitjam_usb/fruitjam_usb_kbd.h",
+      "destination": "drivers/input/fruitjam_usb/fruitjam_usb_kbd.h",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/input/fruitjam_usb/fruitjam_usb_kbd_state.c",
+      "destination": "drivers/input/fruitjam_usb/fruitjam_usb_kbd_state.c",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/input/fruitjam_usb/fruitjam_usb_kbd_state.h",
+      "destination": "drivers/input/fruitjam_usb/fruitjam_usb_kbd_state.h",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/input/fruitjam_usb/fruitjam_usb_keycode.c",
+      "destination": "drivers/input/fruitjam_usb/fruitjam_usb_keycode.c",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/input/fruitjam_usb/fruitjam_usb_keycode.h",
+      "destination": "drivers/input/fruitjam_usb/fruitjam_usb_keycode.h",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/input/fruitjam_usb/fruitjam_usb_mgr.c",
+      "destination": "drivers/input/fruitjam_usb/fruitjam_usb_mgr.c",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/input/fruitjam_usb/fruitjam_usb_sched.h",
+      "destination": "drivers/input/fruitjam_usb/fruitjam_usb_sched.h",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/input/fruitjam_usb/fruitjam_usb_wire.c",
+      "destination": "drivers/input/fruitjam_usb/fruitjam_usb_wire.c",
+      "mode": "0644"
+    },
+    {
+      "source": "kernel/files/drivers/input/fruitjam_usb/fruitjam_usb_wire.h",
+      "destination": "drivers/input/fruitjam_usb/fruitjam_usb_wire.h",
+      "mode": "0644"
     }
   ]
 }

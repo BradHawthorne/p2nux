@@ -222,7 +222,8 @@ class Labels(unittest.TestCase):
         for line in ("GPL-2.0-only, LGPL-2.1, BSD-3-Clause, BSD-2-Clause", "SHA-256 and UTF-8, utf-8",
                      "CVE-2024-12345 and RFC-6234", "# Non-8250 serial port support", "uClibc-ng-1.0.57, gcc-16.1.0",
                      "claude-opus-5-5", "DIV_0_TRP", "the RP2350: its TIMER0", "CHARLOAD-3 and AD-HOC",
-                     "Cortex-M33, ARMv8-M", "/* Cortex-M33: clear it */", "x86-64", "C11 7.21.6.12", "r3: free here"):
+                     "Cortex-M33, ARMv8-M", "/* Cortex-M33: clear it */", "x86-64", "C11 7.21.6.12", "r3: free here",
+                     "[KEY_1] = '1', case KEY_6:"):
             self.assertFalse(self.found(line), line)
 
     def test_history_is_not_held_to_labels(self):

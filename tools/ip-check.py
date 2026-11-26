@@ -30,7 +30,7 @@ pair of addresses or a date usually has. A commit's author and committer must be
 
 What is staged, or with --worktree would be, also carries no label of a record kept outside this repository: one to
 four letters, a dash of any kind or an underscore, and a number, in any case, unless LABELS_ALLOWED names it (a
-licence, a hash, an encoding or a standard); nor a step tag, one capital letter, a number and an optional small
+licence, a hash, an encoding, a standard or Linux's key codes); nor a step tag, one capital letter, a number and an optional small
 letter, before a colon, unless a hyphen joins it to a word, as in a part's name (Cortex-M33:). A reader cannot
 follow either, so what it says is written out where it is cited. History is not held to that: a label is not a
 secret, and it is not worth rewriting published commits for. Reports name the file, line and kind, never the matched
@@ -97,7 +97,8 @@ HEX_DIGITS = "0123456789abcdef"
 DASHES = "\\-\u2010\u2011\u2012\u2013\u2014\u2015\u2212\ufe58\ufe63\uff0d_"   # any dash, and the underscore
 LABEL = re.compile(rf"(?<![A-Za-z0-9_.{DASHES}])([A-Za-z]{{1,4}})[{DASHES}](\d+)(?![A-Za-z0-9_]|\.\d)")
 # what the repository's own text has of that shape and is no record's label: licences, hashes, encodings, standards
-LABELS_ALLOWED = {"GPL", "LGPL", "AGPL", "BSD", "MIT", "SHA", "MD", "UTF", "CVE", "RFC", "ISO", "IEC"}
+LABELS_ALLOWED = {"GPL", "LGPL", "AGPL", "BSD", "MIT", "SHA", "MD", "UTF", "CVE", "RFC", "ISO", "IEC",
+                  "KEY"}    # KEY: Linux's input key codes, KEY_1 to KEY_0
 LABELS_ALLOWED_EXACT = {"NON-8250"}    # Linux's Kconfig: "Non-8250 serial port support"
 STEP_TAG = re.compile(r"(?<![\w.])(?<![A-Za-z]-)[A-Z]\d{1,2}[a-z]?:(?![\d/\\])")  # not a part name: Cortex-M33:
 PLACEHOLDER = "someone"

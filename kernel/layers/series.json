@@ -1,5 +1,5 @@
 {
-  "_doc": "The kernel delta as an ordered series (tools/kernel-layers.py). Each layer is kernel/layers/<name>.patch, applied in order to the pinned archive, plus the owned files it installs. Owned files that several layers write are listed under 'split': the patches carry them, and the series ends at the repository's copy. Layers 01-03 are mainline fixes the platform needs; 04-05 are layer 1, the RP2350 SoC core and its USB-CDC console; 06 is generic v7-M and v8-M Mainline fault handling, user faults as signals and a kernel stack overflow as a panic; 07 is a backport of someone else's fix, carried unchanged until the pinned stable release has it; 08 is the Fruit Jam's SD card slot as a block device; 09 is its ESP32-C6, running c6-nic, as wlan0; 10 is the development build's switches, ours for good, over the production form 04-05 carry; 11 is the display and its console (docs/layers.md).",
+  "_doc": "The kernel delta as an ordered series (tools/kernel-layers.py). Each layer is kernel/layers/<name>.patch, applied in order to the pinned archive, plus the owned files it installs. Owned files that several layers write are listed under 'split': the patches carry them, and the series ends at the repository's copy. Layers 01-03 are mainline fixes the platform needs; 04-05 are layer 1, the RP2350 SoC core and its USB-CDC console; 06 is generic v7-M and v8-M Mainline fault handling, user faults as signals and a kernel stack overflow as a panic; 07 is a backport of someone else's fix, carried unchanged until the pinned stable release has it; 08 is the Fruit Jam's SD card slot as a block device; 09 is its ESP32-C6, running c6-nic, as wlan0; 10 is the development build's switches, ours for good, over the production form 04-05 carry; 11 is the display and its console; 12 is the USB host, its keyboards and mice (docs/layers.md).",
   "layers": [
     {
       "name": "01-nommu-mremap-vma-tree",
@@ -109,7 +109,7 @@
     {
       "name": "11-fruitjam-display",
       "group": "ours",
-      "what": "the Fruit Jam's DVI output: a 1280x720 grey plane played by HSTX and DMA with no CPU in the frame loop, and a text console and tty on it (ttyFJ0)",
+      "what": "the Fruit Jam's DVI output: a 1280x720 grey plane played by HSTX and DMA with no CPU in the frame loop, and a text console and tty on it (ttyFJ0) that every keyboard types into",
       "upstream": "none",
       "owned": [
         "drivers/video/fruitjam_hstx/Kconfig",
@@ -120,9 +120,41 @@
         "drivers/video/fruitjam_hstx/fruitjam_hstx_drv.c",
         "drivers/video/fruitjam_hstx/fruitjam_hstx_drv.h",
         "drivers/video/fruitjam_hstx/fruitjam_hstx_hw.h",
+        "drivers/video/fruitjam_hstx/fruitjam_hstx_keymap.c",
+        "drivers/video/fruitjam_hstx/fruitjam_hstx_keymap.h",
+        "drivers/video/fruitjam_hstx/fruitjam_hstx_keys.c",
         "drivers/video/fruitjam_hstx/fruitjam_hstx_regs.h",
         "drivers/video/fruitjam_hstx/fruitjam_hstx_text.c",
         "drivers/video/fruitjam_hstx/fruitjam_hstx_text.h"
+      ]
+    },
+    {
+      "name": "12-fruitjam-usb",
+      "group": "ours",
+      "what": "the Fruit Jam's USB host: a full-speed host made of PIO and DMA, the board's hub, and the boot keyboards and mice behind it as input devices",
+      "upstream": "none",
+      "owned": [
+        "drivers/input/fruitjam_usb/Kconfig",
+        "drivers/input/fruitjam_usb/Makefile",
+        "drivers/input/fruitjam_usb/fruitjam_usb_enum.c",
+        "drivers/input/fruitjam_usb/fruitjam_usb_enum.h",
+        "drivers/input/fruitjam_usb/fruitjam_usb_host.c",
+        "drivers/input/fruitjam_usb/fruitjam_usb_host.h",
+        "drivers/input/fruitjam_usb/fruitjam_usb_hub.c",
+        "drivers/input/fruitjam_usb/fruitjam_usb_hub.h",
+        "drivers/input/fruitjam_usb/fruitjam_usb_hw.h",
+        "drivers/input/fruitjam_usb/fruitjam_usb_input.c",
+        "drivers/input/fruitjam_usb/fruitjam_usb_input.h",
+        "drivers/input/fruitjam_usb/fruitjam_usb_kbd.c",
+        "drivers/input/fruitjam_usb/fruitjam_usb_kbd.h",
+        "drivers/input/fruitjam_usb/fruitjam_usb_kbd_state.c",
+        "drivers/input/fruitjam_usb/fruitjam_usb_kbd_state.h",
+        "drivers/input/fruitjam_usb/fruitjam_usb_keycode.c",
+        "drivers/input/fruitjam_usb/fruitjam_usb_keycode.h",
+        "drivers/input/fruitjam_usb/fruitjam_usb_mgr.c",
+        "drivers/input/fruitjam_usb/fruitjam_usb_sched.h",
+        "drivers/input/fruitjam_usb/fruitjam_usb_wire.c",
+        "drivers/input/fruitjam_usb/fruitjam_usb_wire.h"
       ]
     }
   ],

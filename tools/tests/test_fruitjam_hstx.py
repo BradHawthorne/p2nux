@@ -7,6 +7,7 @@
   and the test patterns.
 - fruitjam_hstx_text.c: glyph cells on the plane, the cursor, wrapping and the ring scroll.
 - fruitjam_hstx_regs.h: the register offsets and DMA control words.
+- fruitjam_hstx_keymap.c: the console's US keymap, key codes and modifiers to the bytes a terminal sends.
 
 Each is built under ASan and UBSan, then plain at -O2. Nothing here touches the board.
 """
@@ -25,6 +26,7 @@ SUITES = {
     "hstx": [FIXTURES / "test_hstx.c", DRIVER / "fruitjam_hstx.c"],
     "text": [FIXTURES / "test_text.c", DRIVER / "fruitjam_hstx_text.c", DRIVER / "fruitjam_hstx.c"],
     "regs": [FIXTURES / "test_regs.c"],
+    "keymap": [FIXTURES / "test_keymap.c", DRIVER / "fruitjam_hstx_keymap.c"],
 }
 
 
@@ -50,6 +52,9 @@ class Engine(unittest.TestCase):
 
     def test_the_register_bindings(self):
         self.run_suite("regs")
+
+    def test_the_console_keymap(self):
+        self.run_suite("keymap")
 
 
 if __name__ == "__main__":

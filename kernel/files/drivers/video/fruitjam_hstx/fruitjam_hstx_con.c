@@ -5,8 +5,8 @@
  * on /dev/ttyFJ0, drawn with the kernel's VGA 8x16 font into the HSTX GREY4
  * plane. Not VT, not fbcon (those cost about 270 KiB here); the text layer is
  * fruitjam_hstx_text.c and scrolling remaps the scanout table (fj_hstx_set_scroll)
- * instead of moving pixels. Keyboard input arrives through
- * fj_hstx_con_input() once the USB host delivers keys. The text is also kept
+ * instead of moving pixels. Keys arrive through fj_hstx_con_input() from the
+ * console's input handler (fruitjam_hstx_keys.c). The text is also kept
  * as cells, so a display owner (/dev/fjdisplay) can take the plane and the
  * console can repaint itself when the owner goes or the kernel panics.
  */
@@ -189,13 +189,12 @@ void fj_hstx_con_state(unsigned int *top, unsigned int *x, unsigned int *y)
 }
 EXPORT_SYMBOL_GPL(fj_hstx_con_state);
 
-/* Keys from the USB host's keyboard become tty input. */
+/* Typed bytes from the console's keyboard become tty input. */
 void fj_hstx_con_input(const u8 *keys, size_t n)
 {
 	tty_insert_flip_string(&fjcon_port, keys, n);
 	tty_flip_buffer_push(&fjcon_port);
 }
-EXPORT_SYMBOL_GPL(fj_hstx_con_input);
 
 static int __init fjcon_init(void)
 {

@@ -22,3 +22,13 @@ config FRUITJAM_HSTX_CONSOLE
 	  shell on it (/dev/ttyFJ0), drawn with the kernel's VGA 8x16 font.
 	  Scrolling remaps the scanout's rows instead of moving pixels.
 	  Not the VT layer, not fbcon.
+
+config FRUITJAM_HSTX_CONSOLE_KEYS
+	bool "Keyboard input for the display console"
+	depends on FRUITJAM_HSTX_CONSOLE && INPUT=y
+	default y
+	help
+	  Every keyboard types into ttyFJ0 through a US keymap: an input
+	  handler, so any input device with keys works, such as the Fruit
+	  Jam's USB host keyboard. A program that grabs a keyboard with
+	  EVIOCGRAB has its keys to itself until it lets go.

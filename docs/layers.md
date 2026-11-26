@@ -422,7 +422,7 @@ pings in 10 minutes, all answered (the router 19 ms on average, one.one.one.one 
 `10-fruitjam-dev` is the development build's option, `CONFIG_FRUITJAM_DEV`, and everything it turns on: `reboot
 bootsel` and `reboot hang`, the BOOTSEL restart when a host sets the USB-CDC console to 1200 baud, `/proc/fjudc`'s
 re-arm switch, and ACCESSCTRL left open to the debugger. It is ours for good: never sent, never in a release, and
-switched on only by the development identities (`rp2350-wifi-dev`, `rp2350-display-dev`). It changes
+switched on only by the development identities (`rp2350-wifi-dev`, `rp2350-display-dev`, `rp2350-input-dev`). It changes
 `mach-fruitjam/Kconfig`, `rp2350.c` and `udc-rp2350.c` by line (the
 series' split files), so layers 04-05 hold what a production build compiles and the upstream copy has no lab code.
 The production form was cut by `unifdef -UCONFIG_FRUITJAM_DEV`, with ACCESSCTRL's lock folded to its production
@@ -440,12 +440,17 @@ It is ours: not sent, upstream none.
 - **The console and tty** (`FRUITJAM_HSTX_CONSOLE`): `console=ttyFJ0` puts printk on the screen, and `/dev/ttyFJ0`
   is a tty, 160x45 cells of the kernel's VGA 8x16 font. Scrolling remaps the frame table's rows; no pixels move.
   Not the VT layer, not fbcon, not fbdev or DRM.
+- **The console's keyboard** (`FRUITJAM_HSTX_CONSOLE_KEYS`, with `INPUT`): an input handler on every keyboard types
+  into `ttyFJ0` through a US keymap: Enter is CR, Backspace DEL, Ctrl gives the control codes, Alt sends ESC first,
+  Caps Lock is letters only, and the arrows, Home, End, Insert, Delete, the page keys and F1-F12 send xterm's
+  sequences. The modifiers are read from the keyboard's own key state, so a program that grabs it (`EVIOCGRAB`) and
+  lets go never leaves one stuck. Layer 12's identities switch it on.
 - **SRAM**: the plane from 0x20000000, then the command lists, the restart, latch and seed words, and the table, to
   0x2007ad00, below the SD card's captures. `fruitjam_hstx_hw.h` asserts the order at build time.
 - **Counters**: `debugfs` `fruitjam_hstx/stats`: frames, the FIFO's empty and overflow counts, the frame CRC, the
   scroll timings, and the CPU cycles between frame interrupts, with the monotonic clock read under the same lock.
 - **Tests**: `tools/tests/test_fruitjam_hstx.py` builds the pure-C parts on the host (the modes and table, the text
-  layer, the register words) under ASan and UBSan, and at -O2.
+  layer, the register words, the keymap) under ASan and UBSan, and at -O2.
 
 ### Checked 2026-11-25
 
@@ -469,3 +474,53 @@ It is ours: not sent, upstream none.
   - With the link's DMA on its SRAM bounce (layer 09): every window within the idle runs' noise (under 22,000
     cycles), the picture held at every load, and 133, 261 and 406 kB/s arrived.
 - **Not yet checked:** a shell on `ttyFJ0`; the init starts its shell on the USB serial port.
+
+## Layer 12: the Fruit Jam's USB host
+
+`12-fruitjam-usb` adds `drivers/input/fruitjam_usb/` and hooks it into `drivers/input`'s Kconfig and Makefile. It is
+ours: not sent, upstream none.
+
+- **The wire** (`FRUITJAM_USB`): a full-speed USB host made of PIO0's four state machines on GPIO1 and GPIO2 (D+,
+  D-), with USBH_PWR on GPIO11. One machine sends, two measure the runs between the edges of each line, and one sends
+  the handshake in hardware after a reply. A frame clock on PIO2 state machine 0 ticks every 1.000 ms and DMA writes
+  each start-of-frame, so frames never stretch. DMA channels 1, 2, 6, 7, 8 and 11; the transmit words and the runs
+  in the USB controller's DPRAM above the device side's first kilobyte, the start-of-frame ring and the encoded
+  tokens in SRAM from 0x2007c980. No DMA touches PSRAM.
+- **Shared blocks**: PIO2 also runs the C6 link (layer 09) on state machine 2. The host writes PIO control registers
+  only through the atomic set and clear aliases, on its own machines' bits, and releases resets the same way. The
+  frame clock has no pins, so it leaves PIO2's GPIO window at the link's (GPIO16-47), and the two drivers start in
+  either order.
+- **The devices**: the board's hub, and behind it boot-protocol keyboards and mice at low or full speed, hot plugged.
+  A kernel thread at low real-time priority polls each on its interval in phase with the frames, reads one hub port's
+  status a tick, and enumerates again on a change. Not the kernel's USB core, and no other class.
+- **Input**: each keyboard or mouse is an input device while it is attached, `/dev/input/event*` through evdev. A
+  keyboard reports Linux key codes from its HID usages, and repeats from the driver's own typematic (400 ms, then
+  every 40 ms; `EVIOCSREP` sets it). A reply that arrives corrupt stops a repeat until the next key press. A mouse
+  reports X, Y, the wheel and five buttons. At a detach the input core releases whatever was held.
+- **Counters**: `debugfs` `fruitjam_usb/stats`: attaches, reports, repeats and the hub's status reads; per port its
+  address, protocol, polls, reports, NAKs, errors and missed slots.
+- **Tests**: `tools/tests/test_fruitjam_usb.py` builds the pure-C parts on the host (the wire engine and its
+  receiver model, the descriptor walker, the hub requests, the keyboard state and the scheduling, the key codes with
+  the console's keymap) under ASan and UBSan, and at -O2.
+
+### Checked 2026-11-26
+
+- **Builds:** both identities build byte for byte from two fresh trees:
+  - `rp2350-input` `369c3e1e`, 2,465,148 bytes, 43,088 more than `rp2350-display`;
+  - `rp2350-input-dev` `2b3b6d38`.
+
+  They have `rp2350-wifi`'s 23 warnings and none of their own, and the other seven identities keep their hashes.
+- **On the Fruit Jam:** `rp2350-input-dev` ran against `rp2350-display-dev`, with the same stub (its bootargs plus
+  `console=ttyFJ0`), and a keyboard and a mouse on the board's USB-A ports.
+  - The hub, the mouse (port 1) and the keyboard (port 2) enumerated in the first 1.7 s of boot, each an input
+    device, `/dev/input/event0` and `event1`, and the console's handler took the keyboard.
+  - A line typed on the keyboard was read from `/dev/ttyFJ0` and echoed on the screen. The keyboard's event device
+    gave well-formed records, a press, a release and their syncs. The mouse's reports counted up as it moved.
+  - Over 16 minutes of polling both ports every 10 ms: no corrupt or silent replies, no detaches.
+  - The display, over 11,421 frames with both ports polled: no FIFO underruns, and the frames' cycle sum within the
+    idle noise.
+  - The C6 link started beside the frame clock on PIO2, with no error. No BUG, and the crash path still reached
+    BOOTSEL in 28-29 s. MemFree was 48 KiB lower than the before kernel's.
+  - The before kernel had no USB host and no `/dev/input`.
+- **Not yet checked:** a key count compared layer by layer (wire, input core, console) over one typing session; in
+  one run a typed line did not reach the tty within ten minutes, and whether it was typed in that time is not known.
