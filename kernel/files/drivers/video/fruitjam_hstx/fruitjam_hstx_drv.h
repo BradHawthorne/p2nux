@@ -16,6 +16,10 @@ struct fj_hstx_stats {
 	u32 scrolls;		/* row-source rewrites applied in the frame interrupt */
 	u32 scroll_cycles;	/* DWT cycles of the last rewrite */
 	u32 scroll_max;		/* the longest of those */
+	/* CPU cycles between frame interrupts (clk_sys = 5 x the pixel clock, so 5,400,000 a 720p frame): the sum
+	 * less 5,400,000 per frame is the time the raster stalled; min and max carry the interrupt's latency too. */
+	u64 cyc_sum;
+	u32 cyc_frames, cyc_min, cyc_max;
 };
 
 int fj_hstx_start(const struct fj_hstx_mode *m);

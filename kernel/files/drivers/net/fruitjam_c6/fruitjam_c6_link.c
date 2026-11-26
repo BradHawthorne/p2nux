@@ -7,6 +7,7 @@
 #include <linux/io.h>
 #include <linux/ktime.h>
 #include <linux/printk.h>
+#include <linux/string.h>
 
 #include "fruitjam_c6.h"
 #include "fruitjam_c6_hw.h"
@@ -21,7 +22,6 @@ static const unsigned int fj_c6_pins[] = { FJ_C6_MISO_GPIO, FJ_C6_SCK_GPIO, FJ_C
 					   FJ_C6_READY_GPIO };
 static u32 saved_ctrl[ARRAY_SIZE(fj_c6_pins)], saved_pad[ARRAY_SIZE(fj_c6_pins)];
 static bool opened;
-static u8 fj_c6_zero, fj_c6_sink;	/* DMA's source of zeros and sink of the bytes nobody keeps */
 
 static void __iomem *io(unsigned long a) { return (void __iomem *)a; }
 static void __iomem *pio(u32 off) { return io(FJ_C6_PIO2_BASE + off); }
@@ -87,17 +87,30 @@ static int xfer_byte(u8 out, u8 *in)
 	return 0;
 }
 
-/* N bytes by DMA, RX armed before TX; bounded by four times the wire time plus 1 ms, then aborted */
+static_assert(FJ_NIC_FRAME_MAX + 4 <= FJ_C6_BOUNCE_BYTES);
+static_assert(FJ_C6_BOUNCE_SRAM >= 0x2007c000ul && FJ_C6_BOUNCE_END <= 0x20080000ul);
+
+/*
+ * N bytes by DMA through the SRAM bounce, one direction at a time, RX armed before TX; bounded by four times the
+ * wire time plus 1 ms, then aborted.
+ */
 static int xfer_dma(const u8 *out, u8 *in, int n)
 {
+	u8 *bounce = (u8 *)FJ_C6_BOUNCE_SRAM;
 	u64 until = ktime_get_ns() + 4ull * n * 8 * 1000 + NSEC_PER_MSEC;
 
+	if (n > FJ_C6_BOUNCE_BYTES || (out && in))
+		return -EINVAL;
+	if (out)
+		memcpy(bounce, out, n);
+	else
+		writel(0, io(FJ_C6_BOUNCE_ZERO));
 	writel((u32)(uintptr_t)pio(FJ_C6_PIO_RXF(FJ_C6_SM)), dma(FJ_C6_DMA_RX, FJ_C6_DMA_READ));
-	writel((u32)(uintptr_t)(in ? in : &fj_c6_sink), dma(FJ_C6_DMA_RX, FJ_C6_DMA_WRITE));
+	writel(in ? FJ_C6_BOUNCE_SRAM : FJ_C6_BOUNCE_SINK, dma(FJ_C6_DMA_RX, FJ_C6_DMA_WRITE));
 	writel(n, dma(FJ_C6_DMA_RX, FJ_C6_DMA_COUNT));
 	writel(FJ_C6_DMA_CTRL(FJ_C6_DMA_RX, in ? FJ_C6_DMA_INCR_WRITE : 0, FJ_C6_DREQ_RX),
 	       dma(FJ_C6_DMA_RX, FJ_C6_DMA_CTRL_TRIG));
-	writel((u32)(uintptr_t)(out ? out : &fj_c6_zero), dma(FJ_C6_DMA_TX, FJ_C6_DMA_READ));
+	writel(out ? FJ_C6_BOUNCE_SRAM : FJ_C6_BOUNCE_ZERO, dma(FJ_C6_DMA_TX, FJ_C6_DMA_READ));
 	writel((u32)(uintptr_t)pio(FJ_C6_PIO_TXF(FJ_C6_SM)), dma(FJ_C6_DMA_TX, FJ_C6_DMA_WRITE));
 	writel(n, dma(FJ_C6_DMA_TX, FJ_C6_DMA_COUNT));
 	writel(FJ_C6_DMA_CTRL(FJ_C6_DMA_TX, out ? FJ_C6_DMA_INCR_READ : 0, FJ_C6_DREQ_TX),
@@ -111,6 +124,8 @@ static int xfer_dma(const u8 *out, u8 *in, int n)
 		}
 		cpu_relax();
 	}
+	if (in)
+		memcpy(in, bounce, n);
 	return 0;
 }
 

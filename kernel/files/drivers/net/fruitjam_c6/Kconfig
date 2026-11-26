@@ -10,7 +10,9 @@ config FRUITJAM_C6
 	  commands (scan, join, leave, status). The C6 keeps the Wi-Fi link
 	  itself; Linux sees Ethernet frames. The link is SPI-HD at 18 MHz,
 	  driven through PIO2 (state machine 2, instruction slots 20-22) and
-	  DMA channels 14 and 15, with CS on GPIO46 and READY on GPIO3.
+	  DMA channels 14 and 15, with CS on GPIO46 and READY on GPIO3. The
+	  DMA moves bytes only to and from SRAM (0x2007c000-0x2007c618), so
+	  it never holds the DMA ports on a slow PSRAM access.
 
 	  At boot the driver looks for c6-nic for five seconds and
 	  registers nothing if other firmware (Adafruit's nina-fw) runs on

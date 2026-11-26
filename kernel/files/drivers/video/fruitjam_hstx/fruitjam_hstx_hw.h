@@ -11,6 +11,7 @@
  *   0x20074900  the frame table, four words an entry (at most FJ_HSTX_TABLE_MAX)
  *   0x2007ad00  the SD card's DMA captures and control block (fruitjam_sd.c)
  *   0x2007bc00  pstore's ramoops (the device tree's reserved-memory)
+ *   0x2007c000  the C6 link's DMA bounce (fruitjam_c6_hw.h)
  */
 #ifndef FJ_HSTX_HW_H
 #define FJ_HSTX_HW_H

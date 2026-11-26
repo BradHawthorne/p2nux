@@ -25,8 +25,10 @@
 #include <linux/string.h>
 #include <linux/delay.h>
 #include <linux/crc32.h>
+#include <linux/debugfs.h>
 #include <linux/ktime.h>
 #include <linux/math64.h>
+#include <linux/seq_file.h>
 #include <linux/swab.h>
 #include <linux/time64.h>
 
@@ -166,16 +168,32 @@ void fj_hstx_set_scroll_panic(unsigned int top)
 		spin_unlock_irqrestore(&hstx_lock, flags);
 }
 
+static u32 cyc_last;		/* the cycle counter at the last frame interrupt */
+static bool cyc_valid;		/* false until the first frame interrupt after a start */
+
 static irqreturn_t fj_hstx_isr(int irq, void *data)
 {
 	void __iomem *dma = fj_hstx_dma();
-	u32 stat;
+	u32 stat, now;
 
 	if (!(readl(dma + FJ_DMA_INTS0) & BIT(FJ_HSTX_CH_SEED)))
 		return IRQ_NONE;
 	writel(BIT(FJ_HSTX_CH_SEED), dma + FJ_DMA_INTS0);
 	/* The frame's CRC is latched and the sniffer reseeded; the restart channel is re-arming the table. */
 	stats.frames++;
+	now = fj_hstx_dwt();
+	if (cyc_valid) {
+		u32 d = now - cyc_last;
+
+		stats.cyc_sum += d;
+		stats.cyc_frames++;
+		if (!stats.cyc_min || d < stats.cyc_min)
+			stats.cyc_min = d;
+		if (d > stats.cyc_max)
+			stats.cyc_max = d;
+	}
+	cyc_last = now;
+	cyc_valid = true;
 	stat = readl(fj_hstx_fifo() + FJ_HSTX_FIFO_STAT);
 	if (stat & FJ_HSTX_FIFO_EMPTY)
 		stats.fifo_empty_at_irq++;
@@ -457,6 +475,7 @@ int fj_hstx_start(const struct fj_hstx_mode *m)
 		u32 tick = fj_hstx_monotonic_ticks();
 
 		memset(&stats, 0, sizeof(stats));
+		cyc_valid = false;
 		stats.frames = frames > tick ? frames : tick;
 		stats.table_words = words;
 	}
@@ -535,6 +554,29 @@ void fj_hstx_debug_row_crc(u32 *mem_order, u32 *swapped)
 }
 EXPORT_SYMBOL_GPL(fj_hstx_debug_row_crc);
 
+/*
+ * debugfs fruitjam_hstx/stats: the counters and the monotonic clock, read together under the lock, so two reads
+ * give the frame rate exactly: frames between them over the nanoseconds between them.
+ */
+static int fj_hstx_stats_show(struct seq_file *sf, void *unused)
+{
+	struct fj_hstx_stats s;
+	unsigned long flags;
+	u64 ns;
+
+	spin_lock_irqsave(&hstx_lock, flags);
+	s = stats;
+	ns = ktime_get_ns();
+	spin_unlock_irqrestore(&hstx_lock, flags);
+	seq_printf(sf, "ns %llu\nframes %u\nfifo_empty_at_irq %u\nfifo_overflow %u\ncrc %08x\n",
+		   ns, s.frames, s.fifo_empty_at_irq, s.fifo_overflow, s.crc);
+	seq_printf(sf, "scrolls %u\nscroll_max_cycles %u\n", s.scrolls, s.scroll_max);
+	seq_printf(sf, "cyc_frames %u\ncyc_sum %llu\ncyc_min %u\ncyc_max %u\n", s.cyc_frames, s.cyc_sum, s.cyc_min,
+		   s.cyc_max);
+	return 0;
+}
+DEFINE_SHOW_ATTRIBUTE(fj_hstx_stats);
+
 static int fj_hstx_probe(struct platform_device *pdev)
 {
 	int irq = platform_get_irq(pdev, 0), ret;
@@ -545,6 +587,7 @@ static int fj_hstx_probe(struct platform_device *pdev)
 	if (ret)
 		return ret;
 	hstx_irq = irq;
+	debugfs_create_file("stats", 0444, debugfs_create_dir("fruitjam_hstx", NULL), NULL, &fj_hstx_stats_fops);
 	pr_info("probed (DMA_IRQ_0 -> irq %d), plane %08lx, idle\n", irq, FJ_HSTX_PLANE_ADDR);
 	return 0;
 }

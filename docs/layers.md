@@ -350,7 +350,10 @@ frames across. 09 makes those frames `wlan0`, under Linux's own stack, and passe
 
 - **The link engine** (`fruitjam_c6_link.c`, `fruitjam_c6_hw.h`): PIO2's state machine 2 as a one-bit SPI-HD
   master in mode 3 at 18 MHz (instruction slots 20-22), the data phases past eight bytes moved by DMA channels 14
-  and 15, CS and READY on SIO. c6-nic's 52-byte register block is read twice and taken only when the two reads
+  and 15, CS and READY on SIO. The DMA works only on an SRAM bounce (0x2007c000-0x2007c618); the CPU copies each
+  frame in or out. All DMA channels share the DMA's one read and one write port, and a DMA access to PSRAM holds the
+  port for hundreds of nanoseconds. Until 2026-11-25 the link's DMA worked on PSRAM directly, and that starved the
+  display's pixel channel (layer 11): the picture was lost at 130 kB/s received. c6-nic's 52-byte register block is read twice and taken only when the two reads
   agree.
 - **The contract** (`fruitjam_c6_proto.h`): c6-nic's registers and frames, version 1. Who may send and who may read
   is in the C6's counters, never in an interrupt: a frame goes when a receive buffer is armed, and one is read
@@ -439,14 +442,16 @@ It is ours: not sent, upstream none.
   Not the VT layer, not fbcon, not fbdev or DRM.
 - **SRAM**: the plane from 0x20000000, then the command lists, the restart, latch and seed words, and the table, to
   0x2007ad00, below the SD card's captures. `fruitjam_hstx_hw.h` asserts the order at build time.
+- **Counters**: `debugfs` `fruitjam_hstx/stats`: frames, the FIFO's empty and overflow counts, the frame CRC, the
+  scroll timings, and the CPU cycles between frame interrupts, with the monotonic clock read under the same lock.
 - **Tests**: `tools/tests/test_fruitjam_hstx.py` builds the pure-C parts on the host (the modes and table, the text
   layer, the register words) under ASan and UBSan, and at -O2.
 
 ### Checked 2026-11-25
 
 - **Builds:** both identities build byte for byte from two fresh trees:
-  - `rp2350-display` `ac0cd3c1`, 2,422,044 bytes, 8,856 more than `rp2350-wifi`;
-  - `rp2350-display-dev` `0afd3db3`.
+  - `rp2350-display` `9c6330f3`, 2,422,060 bytes, 8,872 more than `rp2350-wifi`;
+  - `rp2350-display-dev` `9805d711`.
 
   They have `rp2350-wifi`'s 23 warnings and none of their own, and the other identities keep their hashes.
 - **On the Fruit Jam:** `rp2350-display-dev` ran against `rp2350-wifi-dev`, with the same stub (its bootargs plus
@@ -455,6 +460,12 @@ It is ours: not sent, upstream none.
   - The boot log and a line written to `/dev/ttyFJ0` were on the screen, grabbed by an HDMI capture box.
   - No BUG, and the crash path still reached BOOTSEL in 29 s.
   - The before kernel showed no picture.
-- **Not yet checked:**
-  - the frame timing under Wi-Fi traffic;
-  - a shell on `ttyFJ0`: the init starts its shell on the USB serial port.
+- **Under Wi-Fi traffic:** this host sent UDP to the board at 150, 300 and 450 kB/s, with idle runs before and after.
+  - `debugfs` `fruitjam_hstx/stats` sums the CPU cycles between frame interrupts. clk_sys is five times the pixel
+    clock, so a frame is 5,400,000 cycles, and the sum over a window less that per frame is the time the raster
+    stalled.
+  - With the C6 link's DMA on PSRAM: stalls of 0.14, 10.4 and 18.8 ms a 28 s window, and the capture box lost the
+    picture at every load.
+  - With the link's DMA on its SRAM bounce (layer 09): every window within the idle runs' noise (under 22,000
+    cycles), the picture held at every load, and 133, 261 and 406 kB/s arrived.
+- **Not yet checked:** a shell on `ttyFJ0`; the init starts its shell on the USB serial port.

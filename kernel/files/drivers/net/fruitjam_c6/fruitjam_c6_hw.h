@@ -97,6 +97,17 @@
 /* DMA */
 #define FJ_C6_DMA_TX		14u
 #define FJ_C6_DMA_RX		15u
+/*
+ * The SRAM the two channels read and write, so neither touches PSRAM. All DMA channels share the DMA's one read and
+ * one write port; an access to PSRAM goes out through the XIP interface and holds that port for hundreds of
+ * nanoseconds, which starves any channel that must keep a FIFO fed (the display's pixels). The CPU copies a frame
+ * in before a write and out after a read. Above the ramoops zone (0x2007bc00-0x2007c000), below the scratch banks.
+ */
+#define FJ_C6_BOUNCE_SRAM	0x2007c000ul
+#define FJ_C6_BOUNCE_BYTES	1552u		/* FJ_NIC_FRAME_MAX + 4, rounded up to 16 */
+#define FJ_C6_BOUNCE_ZERO	(FJ_C6_BOUNCE_SRAM + FJ_C6_BOUNCE_BYTES)	/* a zero word, read when sending none */
+#define FJ_C6_BOUNCE_SINK	(FJ_C6_BOUNCE_ZERO + 4)			/* a word written when keeping none */
+#define FJ_C6_BOUNCE_END	(FJ_C6_BOUNCE_SINK + 4)
 #define FJ_C6_DREQ_TX		(16u + FJ_C6_SM)	/* DREQ_PIO2_TX0 is 16 */
 #define FJ_C6_DREQ_RX		(20u + FJ_C6_SM)	/* DREQ_PIO2_RX0 is 20 */
 #define FJ_C6_DMA_CH(c)		(FJ_C6_DMA_BASE + 0x40u * (c))
