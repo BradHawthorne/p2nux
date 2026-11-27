@@ -22,7 +22,6 @@ static long sys6(long n, long a, long b, long c, long d, long e, long f)
 long p2_open_mode(const char *path, int flags, unsigned mode) { return sys(5, path, flags, mode); }
 long p2_rename(const char *from, const char *to) { return sys(38, from, to, 0); }
 long p2_getpid(void) { return sys(20, 0, 0, 0); }
-long p2_ioctl(int fd, unsigned long req, void *arg) { return sys(54, fd, req, arg); }
 long p2_poll(struct p2_pollfd *fds, unsigned long n, int timeout_ms) { return sys(168, fds, n, timeout_ms); }
 long p2_fstat(int fd, struct p2_stat *st) { return sys(197, fd, st, 0); }
 long p2_socket(int family, int type, int protocol) { return sys(281, family, type, protocol); }

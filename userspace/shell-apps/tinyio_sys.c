@@ -54,3 +54,6 @@ long p2_reboot(unsigned long magic, unsigned long magic2, unsigned long cmd, uns
     return syscall4(88, (long)magic, (long)magic2, (long)cmd, (long)arg);
 }
 
+long p2_ioctl(int fd, unsigned long req, void *arg) {
+    return syscall3(54, fd, (long)req, (long)arg);
+}

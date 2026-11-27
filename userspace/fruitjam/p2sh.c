@@ -7057,6 +7057,7 @@ static __attribute__((noinline)) int shell_main(int argc, char **argv)
     struct reader r = {{0}, 0, 0};
     char line[P2SH_LINE];
     int fd = 0, leave = 0, console = 0;
+    const char *line_name = "ttyGS0";                                    /* the console's tty, under /dev */
     last_status = 0; interrupted = 0;
     p2sh_parse_set_args(1, argv);                                         /* $0 is the shell until a script names it */
     if (argc >= 3 && !strcmp(argv[1], "-c")) {
@@ -7064,13 +7065,20 @@ static __attribute__((noinline)) int shell_main(int argc, char **argv)
         if (argc > 3) p2sh_parse_set_args((unsigned)(argc - 3), argv + 3);
         return strstr(argv[2], "<<") ? run_c(argv[2], &leave) : run_line(argv[2], &leave);
     }
-    if (argc == 2 && !strcmp(argv[1], "--console")) console = 1;
+    /* sh --console [tty]: a console's shell, on the USB serial port (ttyGS0) unless a tty is named */
+    if ((argc == 2 || argc == 3) && !strcmp(argv[1], "--console")) {
+        console = 1;
+        if (argc == 3) line_name = argv[2];
+    }
 #ifdef P2SH_HOST
     if (argc == 2 && !strcmp(argv[1], "--host-shell")) console = 2;
 #endif
-    if (console == 1 && console_open("/dev/ttyGS0")) return 1;
     if (console == 1) {
-        /* the console's shell is root's, on the USB serial port (ttyGS0) */
+        static char dev[32] = "/dev/";
+        if (strlen(line_name) > sizeof dev - 6 || strstr(line_name, "..")) return error("console tty");
+        memcpy(dev + 5, line_name, strlen(line_name) + 1);
+        if (console_open(dev)) return 1;
+        /* a console's shell is root's */
         p2sh_var_set("HOME", "/"); p2sh_var_set("USER", "root");
         runtime_var(P2SH_ROOT_RUN);
     }
@@ -7079,6 +7087,9 @@ static __attribute__((noinline)) int shell_main(int argc, char **argv)
          * activate this console" does: a host's terminal that opens the port late still sees the banner */
         unsigned char byte;
         if (tty_mode(1)) return error("raw tty");
+        /* on a console other than the USB serial port (the screen) say so, as busybox does; the serial port stays
+         * silent until the keypress, which the programs on its other end expect */
+        if (console == 1 && strcmp(line_name, "ttyGS0")) text(1, "\nPress Enter to start a shell.\n");
         for (;;) {
             ssize_t n = read(0, &byte, 1);
             if (n == 1 && (byte == 5 || byte == '\r' || byte == '\n')) break;
@@ -7105,7 +7116,7 @@ static __attribute__((noinline)) int shell_main(int argc, char **argv)
     if (console) {
         /* what agetty shows where a session starts: the issue, its escapes expanded; then the line programs on the
          * other end of the port wait for */
-        (void)show_issue("/etc/issue", "ttyGS0");
+        (void)show_issue("/etc/issue", console == 1 ? line_name : "ttyGS0");
         text(1, "p2sh ready\n");
     }
     while (!leave) {
@@ -7337,9 +7348,24 @@ static void shut_down(int sig)
     for (;;) delay();
 }
 #endif
+/* The consoles init keeps a shell on, as inittab's respawn lines: the USB serial port, and the screen when the kernel
+ * has its console (ttyFJ0). Each is started again on its own when its shell ends. */
+static char *const console_args[][4] = {{"sh", "--console", 0, 0}, {"sh", "--console", "ttyFJ0", 0}};
+#define CONSOLES (sizeof console_args / sizeof console_args[0])
+static pid_t start_console(unsigned i)
+{
+    pid_t pid = vfork();
+    if (!pid) {
+        execve(self_path, console_args[i], environ);
+        _exit(126);
+    }
+    return pid;
+}
 static void init_main(void)
 {
-    char *args[] = {"sh", "--console", 0};
+    pid_t shell[CONSOLES] = {0};
+    int want[CONSOLES];
+    unsigned i;
     /* Keep the existing kernel console descriptors for startup failures. */
     if (mount("devtmpfs", "/dev", "devtmpfs", MS_NOSUID, "mode=0755") && errno != EBUSY)
         for (;;) delay();
@@ -7357,29 +7383,33 @@ static void init_main(void)
     if (action(SIGTERM, catch_down) || action(SIGUSR1, catch_down) || action(SIGUSR2, catch_down))
         for (;;) delay();
 #endif
+    want[0] = 1;
+    want[1] = access("/dev/ttyFJ0", F_OK) == 0;
     for (;;) {
-        pid_t pid;
-        pid = vfork();
-        if (!pid) {
-            execve(self_path, args, environ);
-            _exit(126);
+        int status, running = 0;
+        pid_t reaped;
+        for (i = 0; i < CONSOLES; i++) {
+            if (want[i] && shell[i] <= 0) shell[i] = start_console(i);
+            running += shell[i] > 0;
         }
-        if (pid > 0) {
-            int status;
-            for (;;) {
-                pid_t reaped = waitpid(-1, &status, 0);
+        if (!running) {                                 /* nothing could be started: try again after a pause */
+            delay();
+            continue;
+        }
+        reaped = waitpid(-1, &status, 0);
 #ifndef P2SH_HOST
-                if (going_down) shut_down(going_down);
+        if (going_down) shut_down(going_down);
 #endif
-                if (reaped == pid) {
-                    shell_ended(pid, status);
-                    break;
-                }
-                if (reaped < 0 && errno != EINTR) break;
-            }
-            while (waitpid(-1, &status, WNOHANG) > 0) {}     /* the orphans the session left */
+        if (reaped < 0) {
+            if (errno != EINTR) delay();
+            continue;
         }
-        delay();
+        for (i = 0; i < CONSOLES; i++) {
+            if (reaped != shell[i]) continue;
+            shell_ended(reaped, status);
+            shell[i] = 0;
+            delay();                                    /* a shell that ends at once is not started in a tight loop */
+        }
     }
 }
 int main(int argc, char **argv)

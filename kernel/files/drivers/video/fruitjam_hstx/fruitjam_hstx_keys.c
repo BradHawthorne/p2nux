@@ -9,6 +9,7 @@
  */
 #define pr_fmt(fmt) "fruitjam-hstx: " fmt
 
+#include <linux/debugfs.h>
 #include <linux/init.h>
 #include <linux/input.h>
 #include <linux/slab.h>
@@ -25,6 +26,8 @@
  */
 static DEFINE_SPINLOCK(keys_lock);
 static bool caps;
+/* debugfs fjcon_keys/: presses of keys other than modifiers, the bytes they typed, and bytes with no tty yet */
+static u32 key_presses, bytes_typed, bytes_dropped;
 
 static bool held(const struct input_dev *dev, unsigned int a, unsigned int b)
 {
@@ -41,6 +44,8 @@ static void fjkeys_event(struct input_handle *handle, unsigned int type, unsigne
 	if (type != EV_KEY || (value != 1 && value != 2) || fj_keymap_modifier(code))
 		return;
 	spin_lock_irqsave(&keys_lock, flags);
+	if (value == 1)
+		key_presses++;
 	if (code == KEY_CAPSLOCK) {
 		if (value == 1)
 			caps = !caps;
@@ -56,8 +61,14 @@ static void fjkeys_event(struct input_handle *handle, unsigned int type, unsigne
 	if (held(dev, KEY_LEFTALT, KEY_RIGHTALT))
 		mods |= FJ_KEYMAP_ALT;
 	n = fj_keymap_bytes(code, mods, out);
-	if (n && fj_hstx_con_ready())
-		fj_hstx_con_input(out, n);
+	if (!n)
+		return;
+	if (!fj_hstx_con_ready()) {
+		bytes_dropped += n;
+		return;
+	}
+	bytes_typed += n;
+	fj_hstx_con_input(out, n);
 }
 
 static int fjkeys_connect(struct input_handler *handler, struct input_dev *dev, const struct input_device_id *id)
@@ -113,6 +124,11 @@ static struct input_handler fjkeys_handler = {
 
 static int __init fjkeys_init(void)
 {
+	struct dentry *d = debugfs_create_dir("fjcon_keys", NULL);
+
+	debugfs_create_u32("presses", 0444, d, &key_presses);
+	debugfs_create_u32("typed", 0444, d, &bytes_typed);
+	debugfs_create_u32("dropped", 0444, d, &bytes_dropped);
 	return input_register_handler(&fjkeys_handler);
 }
 device_initcall(fjkeys_init);

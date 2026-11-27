@@ -114,7 +114,6 @@ long p2_open_mode(const char *path, int flags, unsigned mode);
 long p2_fstat(int fd, struct p2_stat *st);
 long p2_rename(const char *from, const char *to);
 long p2_getpid(void);
-long p2_ioctl(int fd, unsigned long req, void *arg);
 long p2_poll(struct p2_pollfd *fds, unsigned long n, int timeout_ms);
 long p2_socket(int family, int type, int protocol);
 long p2_bind(int fd, const void *addr, int len);

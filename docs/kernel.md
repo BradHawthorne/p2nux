@@ -29,7 +29,7 @@ Each identity names the layers it is built on
 | `rp2350-display` | 01-11 | `rp2350-wifi` with the display and its console, `ttyFJ0` (layer 11) |
 | `rp2350-display-dev` | 01-11 | the development build of `rp2350-display`; never released |
 | `rp2350-input` | 01-12 | `rp2350-display` with the USB host: keyboards type into `ttyFJ0`, keyboards and mice are `/dev/input/event*` (layer 12) |
-| `rp2350-input-dev` | 01-12 | the development build of `rp2350-input`; never released |
+| `rp2350-input-dev` | 01-12 | the development build of `rp2350-input`, with a virtual keyboard for `typekeys`; never released |
 
 ## The pin and the submission base
 

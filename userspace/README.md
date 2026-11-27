@@ -10,7 +10,7 @@ into a romfs in the userland's flash slot (0x10900000), which the kernel reads i
 | [fdpic/](fdpic/README.md) | the recipe every program is built with, its startup, and the gate it passes |
 | [libc/](libc/README.md) | the board's C library: POSIX's interfaces over Linux's calls, for `/init` |
 | [fruitjam/](fruitjam/p2sh.c) | `/init`: `p2sh.c` and `parser.c`; `stack_bound.py` holds its stack to 6 KiB of its 8 |
-| [shell-apps/](shell-apps/tinyio.h) | head, tail, wc, grep, cksum, sha256sum, hexdump, clear, uname and reboot, over `tinyio` |
+| [shell-apps/](shell-apps/tinyio.h) | head, tail, wc, grep, cksum, sha256sum, hexdump, clear, uname, reboot and typekeys (types on a virtual keyboard, for tests), over `tinyio` |
 | [shell-apps/](shell-apps/tinynet.h) | wifi, netup and ping, the network's tools, over `tinynet` beside `tinyio` |
 | [../tools/userland.py](../tools/userland.py) | the slot: the tree's layout, the gate again, the romfs and a manifest |
 
@@ -30,8 +30,10 @@ bytes from any directory.
 
 At boot `/init` mounts devtmpfs on `/dev`, proc on `/proc` and a ramfs on `/tmp` (sticky, everyone's: the one place
 programs write, since the root is read-only), quiets the console to errors, makes `/dev/initctl` and starts a root
-shell on the USB serial console, `/dev/ttyGS0`. The shell waits for a key (Enter), so a terminal that opens the port
-late still sees `/etc/issue` and the `p2sh ready` line, and init starts another when it ends. `reboot`, `halt` and
+shell on the USB serial console, `/dev/ttyGS0`, and one on the screen, `/dev/ttyFJ0`, when the kernel has the display
+console (as inittab's respawn lines and getty on tty1). Each shell waits for a key (Enter), so a terminal that opens
+the port late still sees `/etc/issue` and the `p2sh ready` line; the screen's says "Press Enter to start a shell."
+first. Init starts another on a console when its shell ends. `reboot`, `halt` and
 `shutdown` ask init, which stops every session, syncs, remounts each block device read-only and restarts or halts;
 `reboot bootsel` asks the kernel for the boot ROM's USB mode, for flashing; this repository's kernel compiles that
 restart only in a `CONFIG_FRUITJAM_DEV` build, the development identity `rp2350-wifi-dev`

@@ -16,6 +16,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 HERE = Path(__file__).resolve().parents[1]
@@ -217,6 +218,47 @@ class Jobs(unittest.TestCase):
 
 
 class Init(unittest.TestCase):
+    def test_a_console_shell_on_a_named_tty(self):
+        """sh --console TTY opens /dev/TTY as its session's terminal: on any tty but the USB serial port it says
+        to press Enter, starts at the Enter, runs commands there and ends at exit. A pty stands in for ttyFJ0."""
+        import pty, select
+        master, slave = pty.openpty()
+        name = os.ttyname(slave)[len("/dev/"):]
+        os.close(slave)
+        proc = subprocess.Popen([P2SH, "sh", "--console", name], stdin=subprocess.DEVNULL,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        seen = b""
+
+        def until(text, timeout=10):
+            nonlocal seen
+            end = time.monotonic() + timeout
+            while text not in seen and time.monotonic() < end:
+                if select.select([master], [], [], 0.2)[0]:
+                    try:
+                        seen += os.read(master, 4096)
+                    except OSError:         # EIO until the shell has opened its end
+                        time.sleep(0.05)
+            return text in seen
+
+        try:
+            self.assertTrue(until(b"Press Enter to start a shell."), seen)
+            self.assertNotIn(b"p2sh ready", seen)
+            os.write(master, b"\r")
+            self.assertTrue(until(b"p2sh ready"), seen)
+            os.write(master, b"echo on-the-console\r")
+            self.assertTrue(until(b"on-the-console\r\n"), seen)
+            os.write(master, b"exit\r")
+            self.assertEqual(proc.wait(timeout=10), 0)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+            os.close(master)
+
+    def test_a_console_name_that_leaves_dev_is_refused(self):
+        r = subprocess.run([P2SH, "sh", "--console", "../etc/passwd"], capture_output=True, timeout=5)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn(b"console tty", r.stderr)
+
     def test_initctl_bytes(self):
         """each byte on /dev/initctl as init's handler reads it: `r` the restart, `h` the halt, anything else
         nothing"""

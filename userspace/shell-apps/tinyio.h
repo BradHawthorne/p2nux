@@ -28,6 +28,7 @@ void p2_exit(int code) __attribute__((noreturn));
 long p2_sync(void);
 long p2_reboot(unsigned long magic, unsigned long magic2, unsigned long cmd, unsigned long arg);
 long p2_kill(long pid, int sig);
+long p2_ioctl(int fd, unsigned long req, void *arg);
 /* the kernel's new_utsname: the system, node, release, version and machine, then the domain; 65 bytes each */
 struct p2_utsname { char field[6][65]; };
 long p2_uname(struct p2_utsname *u);

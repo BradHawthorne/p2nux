@@ -22,8 +22,9 @@ SHIM = r'''
 long p2_write(int fd, const void *buf, unsigned long n) { return write(fd, buf, n); }
 long p2_read(int fd, void *buf, unsigned long n) { return read(fd, buf, n); }
 #include <string.h>
-long p2_open(const char *path, int flags) {         /* never the host's own init FIFO, whatever reads it */
-    return strcmp(path, "/dev/initctl") ? open(path, flags) : -2;
+long p2_open(const char *path, int flags) {         /* never the host's own init FIFO, whatever reads it, */
+    /* nor the host's own uinput: the host's keyboards are none of the test's business either */
+    return strcmp(path, "/dev/initctl") && strcmp(path, "/dev/uinput") ? open(path, flags) : -2;
 }
 long p2_close(int fd) { return close(fd); }
 long p2_lseek(int fd, long offset, int whence) { off_t r = lseek(fd, offset, whence); return r < 0 ? -29 : (long)r; }
@@ -34,6 +35,7 @@ long p2_reboot(unsigned long magic, unsigned long magic2, unsigned long cmd, uns
     return -1;                                      /* refused, as reboot(2) refuses a user: the host never reboots */
 }
 long p2_kill(long pid, int sig) { (void)pid; (void)sig; return -1; }   /* init is not the test's to signal */
+long p2_ioctl(int fd, unsigned long req, void *arg) { (void)fd; (void)req; (void)arg; return -1; }
 long p2_uname(struct p2_utsname *u) {
     static const char *const f[6] = { "Linux", "p2nux", "7.3.4", "#1 p2nux", "armv7ml", "(none)" };
     for (int i = 0; i < 6; ++i) {
@@ -44,7 +46,7 @@ long p2_uname(struct p2_utsname *u) {
     return 0;
 }
 '''
-APPS = ("head", "tail", "wc", "grep", "cksum", "sha256sum", "hexdump", "uname", "clear", "reboot")
+APPS = ("head", "tail", "wc", "grep", "cksum", "sha256sum", "hexdump", "uname", "clear", "reboot", "typekeys")
 RING = 16384        # tail.c's: a pipe keeps its last RING bytes
 
 
@@ -230,6 +232,18 @@ class ShellApps(unittest.TestCase):
             with self.subTest(bytes=len(data)):
                 r = self.run_app("hexdump", [], stdin=data)
                 self.assertEqual((r.returncode, r.stdout), (0, canonical(data)))
+
+    def test_typekeys_checks_its_text_first(self):
+        """typekeys: usage with no text (1); a character no US key types refuses the whole text before any key
+        (1); with no /dev/uinput, as on the host here and on a production board, status 2 and says so"""
+        r = self.run_app("typekeys", [])
+        self.assertEqual(r.returncode, 1)
+        self.assertIn(b"usage", r.stderr)
+        r = self.run_app("typekeys", ["ok", "caf\xc3\xa9"])
+        self.assertEqual((r.returncode, r.stderr), (1, b"typekeys: no key types character 0xc3\n"))
+        r = self.run_app("typekeys", ["echo hello > /tmp/screen\\n"])
+        self.assertEqual(r.returncode, 2)
+        self.assertIn(b"no virtual keyboards", r.stderr)
 
     def test_uname_clear_and_reboot(self):
         self.assertEqual(self.run_app("uname", []).stdout, b"Linux\n")

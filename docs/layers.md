@@ -498,7 +498,11 @@ ours: not sent, upstream none.
   every 40 ms; `EVIOCSREP` sets it). A reply that arrives corrupt stops a repeat until the next key press. A mouse
   reports X, Y, the wheel and five buttons. At a detach the input core releases whatever was held.
 - **Counters**: `debugfs` `fruitjam_usb/stats`: attaches, reports, repeats and the hub's status reads; per port its
-  address, protocol, polls, reports, NAKs, errors and missed slots.
+  address, protocol, polls, reports, NAKs, errors, missed slots, and a keyboard's presses and releases. The console's
+  side is `debugfs` `fjcon_keys/`: `presses` (keys other than modifiers), `typed` (the bytes they made) and `dropped`
+  (bytes with no tty open yet), so one typing session can be counted at each end.
+- **Typing with no one at the board**: `rp2350-input-dev` (only) has a virtual keyboard, `CONFIG_INPUT_UINPUT`, and
+  the userland's `typekeys TEXT` types on it, through the input core and the console's handler like a USB keyboard.
 - **Tests**: `tools/tests/test_fruitjam_usb.py` builds the pure-C parts on the host (the wire engine and its
   receiver model, the descriptor walker, the hub requests, the keyboard state and the scheduling, the key codes with
   the console's keymap) under ASan and UBSan, and at -O2.
@@ -508,6 +512,9 @@ ours: not sent, upstream none.
 - **Builds:** both identities build byte for byte from two fresh trees:
   - `rp2350-input` `369c3e1e`, 2,465,148 bytes, 43,088 more than `rp2350-display`;
   - `rp2350-input-dev` `2b3b6d38`.
+
+  2026-11-27, with the counters and the dev build's virtual keyboard: `rp2350-input` `658f730b` (2,465,228 bytes)
+  and `rp2350-input-dev` `c4073d37` (2,473,760 bytes), each from two fresh trees.
 
   They have `rp2350-wifi`'s 23 warnings and none of their own, and the other seven identities keep their hashes.
 - **On the Fruit Jam:** `rp2350-input-dev` ran against `rp2350-display-dev`, with the same stub (its bootargs plus
@@ -522,5 +529,8 @@ ours: not sent, upstream none.
   - The C6 link started beside the frame clock on PIO2, with no error. No BUG, and the crash path still reached
     BOOTSEL in 28-29 s. MemFree was 48 KiB lower than the before kernel's.
   - The before kernel had no USB host and no `/dev/input`.
-- **Not yet checked:** a key count compared layer by layer (wire, input core, console) over one typing session; in
-  one run a typed line did not reach the tty within ten minutes, and whether it was typed in that time is not known.
+- **The screen's shell, typed by `typekeys`, 2026-11-27, no one at the board:** two lines typed (Enter, then
+  `echo hello > /tmp/screen` and Enter) gave 26 presses and 26 bytes at the console, none dropped, the file held
+  `hello`, and the screen showed the issue, the prompt and the command. The USB keyboard's press count stayed 0.
+- **Not yet checked:** a count compared at the wire and the console over one session typed on a USB keyboard; in one
+  run a typed line did not reach the tty within ten minutes, and whether it was typed in that time is not known.

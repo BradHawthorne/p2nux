@@ -11,6 +11,8 @@
   against the hardware frames.
 - fruitjam_usb_keycode.c: HID usages as key codes, and with the console's keymap (fruitjam_hstx_keymap.c) the bytes
   a key types, against a model of the US layout in usage order.
+- userspace/shell-apps/typekeys_map.h: the board's virtual-keyboard typist (typekeys) against the console's keymap,
+  every character it types coming out of the console as itself.
 
 Each is built under ASan and UBSan, then plain at -O2. Nothing here touches the board.
 """
@@ -24,7 +26,8 @@ REPO = Path(__file__).resolve().parents[2]
 DRIVER = REPO / "kernel/files/drivers/input/fruitjam_usb"
 FIXTURES = Path(__file__).resolve().parent / "fruitjam_usb"
 CONSOLE = REPO / "kernel/files/drivers/video/fruitjam_hstx"
-BASE = ["-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(DRIVER), "-I", str(CONSOLE)]
+APPS = REPO / "userspace/shell-apps"
+BASE = ["-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(DRIVER), "-I", str(CONSOLE), "-I", str(APPS)]
 BUILDS = {"sanitized": ["-O1", "-g", "-fsanitize=address,undefined", "-fno-omit-frame-pointer"], "plain": ["-O2"]}
 SUITES = {
     "wire": [FIXTURES / "test_wire.c", DRIVER / "fruitjam_usb_wire.c"],
@@ -32,6 +35,7 @@ SUITES = {
     "hub": [FIXTURES / "test_hub.c", DRIVER / "fruitjam_usb_hub.c", DRIVER / "fruitjam_usb_wire.c"],
     "kbd_state": [FIXTURES / "test_kbd_state.c", DRIVER / "fruitjam_usb_kbd_state.c"],
     "keycode": [FIXTURES / "test_keycode.c", DRIVER / "fruitjam_usb_keycode.c", CONSOLE / "fruitjam_hstx_keymap.c"],
+    "typekeys": [FIXTURES / "test_typekeys.c", CONSOLE / "fruitjam_hstx_keymap.c"],
 }
 
 
@@ -63,6 +67,9 @@ class Engine(unittest.TestCase):
 
     def test_usages_to_key_codes_to_the_console(self):
         self.run_suite("keycode")
+
+    def test_typekeys_types_what_the_console_shows(self):
+        self.run_suite("typekeys")
 
 
 if __name__ == "__main__":

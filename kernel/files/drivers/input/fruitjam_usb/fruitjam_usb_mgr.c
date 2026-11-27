@@ -384,9 +384,10 @@ static int fj_usb_stats_show(struct seq_file *m, void *v)
 	for (n = 1; n <= hub.info.ports && n <= FJ_USB_HUB_MAX_PORTS; n++) {
 		const struct mgr_port *p = &ports[n];
 
-		seq_printf(m, "port %u attached %u addr %u protocol %u polls %u reports %u dups %u naks %u silences %u errors %u misses %u untrusted %u\n",
+		seq_printf(m, "port %u attached %u addr %u protocol %u polls %u reports %u dups %u naks %u silences %u errors %u misses %u untrusted %u presses %u releases %u\n",
 			   n, p->attached, p->dev.addr, p->dev.protocol, p->dev.polls, p->dev.reports, p->dev.dups,
-			   p->dev.naks, p->dev.silences, p->dev.errors, p->misses, p->kbd.untrusted);
+			   p->dev.naks, p->dev.silences, p->dev.errors, p->misses, p->kbd.untrusted, p->kbd.presses,
+			   p->kbd.releases);
 	}
 	return 0;
 }

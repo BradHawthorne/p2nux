@@ -13,7 +13,7 @@ out=${OUT:?set OUT to a build directory outside the repository}
 command -v "${cross}gcc" >/dev/null 2>&1 ||
     { echo "no FDPIC cross compiler at ${cross}gcc (toolchain/build.sh)" >&2; exit 2; }
 . "$here/../fdpic/flags.sh"
-APPS="head tail wc hexdump clear uname cksum sha256sum reboot grep"
+APPS="head tail wc hexdump clear uname cksum sha256sum reboot grep typekeys"
 NET_APPS="wifi netup ping"     # the network's: tinynet, the memory functions and the resolver, at an 8 KiB stack
 mkdir -p "$out/bin" "$out/obj"
 cflags="$fdpic_cflags -ffreestanding -fno-builtin -ffile-prefix-map=$here=."

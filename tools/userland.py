@@ -52,7 +52,7 @@ INIT_STACK, APP_STACK = 8192, 4096
 COMMANDS = ("sh echo pwd cd ls cat mkdir cp rm mount umount sync ps free sleep reboot halt poweroff shutdown "
             "issue kill dd chown chgrp chmod mkfs.ext2 fsck.ext2 stat dmesg mv ln touch date df du cmp test [ true false "
             "id whoami head tail wc grep uname clear").split()
-APPS = "head tail wc hexdump clear uname cksum sha256sum reboot grep".split()
+APPS = "head tail wc hexdump clear uname cksum sha256sum reboot grep typekeys".split()
 # the network's programs (wlan0, kernel layer 09): their own 8 KiB stacks, for the DHCP and DNS buffers
 NET_APPS = "wifi netup ping".split()
 NET_STACK = 8192
