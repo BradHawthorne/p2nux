@@ -165,7 +165,9 @@ static void wipe(void *p, size_t n)
 
 int16_t wifi_cmd(struct nic_cmd *c, uint8_t *fields, size_t *n)
 {
-	static const wifi_auth_mode_t floor[3] = { WIFI_AUTH_OPEN, WIFI_AUTH_WPA2_PSK, WIFI_AUTH_WPA3_PSK };
+	/* any, wpa2, wpa3. ESP-IDF reads WIFI_AUTH_OPEN (0) as unset and raises it to WPA2 once a passphrase is set, so
+	 * "any" asks for WIFI_AUTH_WEP, the lowest threshold that lets WEP and WPA networks in too. */
+	static const wifi_auth_mode_t floor[3] = { WIFI_AUTH_WEP, WIFI_AUTH_WPA2_PSK, WIFI_AUTH_WPA3_PSK };
 	wifi_config_t sta;
 	wifi_ap_record_t ap;
 	esp_err_t err = ESP_OK;

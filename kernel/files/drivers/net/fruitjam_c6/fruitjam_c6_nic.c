@@ -127,6 +127,8 @@ static int turn(void)
 	struct fj_nic_regs r;
 	struct fj_nic_frame f;
 	struct sk_buff *skb;
+	unsigned int frame_len = 0;
+	bool frame_taken = false;	/* a wlan0 frame went to the C6 this time round; counted once WR_END completes it */
 	int room, n, ret;
 
 	ret = fj_c6_regs(&r);
@@ -134,15 +136,20 @@ static int turn(void)
 		return ret;
 	room = fj_nic_send_room(&r);
 	while (room > 0 && (cmd_pending() || !skb_queue_empty(&nic.txq))) {
+		frame_taken = false;
 		if (cmd_pending()) {
 			n = fj_nic_frame_build(nic.buf, FJ_NIC_FRAME_MAX + 4, FJ_NIC_CMD, 0, nic.cmd, nic.cmd_len);
 			cmd_publish(0);
+			/* the slot is free again: wake a writer waiting in poll() for POLLOUT on /dev/c6ctl */
+			wake_up_interruptible(&nic.readers);
+			/* the CMD has been copied out: a JOIN's passphrase does not stay in the driver's buffer */
+			memzero_explicit(nic.cmd, sizeof(nic.cmd));
 		} else {
 			skb = skb_dequeue(&nic.txq);
 			n = fj_nic_frame_build(nic.buf, FJ_NIC_FRAME_MAX + 4, FJ_NIC_DATA, 0, skb->data, skb->len);
 			if (n) {
-				nic.ndev->stats.tx_packets++;
-				nic.ndev->stats.tx_bytes += skb->len;
+				frame_taken = true;
+				frame_len = skb->len;
 			} else {
 				nic.ndev->stats.tx_dropped++;
 			}
@@ -155,8 +162,16 @@ static int turn(void)
 		ret = fj_c6_xfer(FJ_HD_WRDMA, 0, nic.buf, NULL, n);
 		if (!ret)
 			ret = fj_c6_xfer(FJ_HD_WR_END, 0, NULL, NULL, 0);
-		if (ret)
+		if (ret) {
+			if (frame_taken)
+				nic.ndev->stats.tx_errors++;
 			return ret;
+		}
+		/* tx_packets/tx_bytes count only frames the C6 has taken whole: the data and its WR_END */
+		if (frame_taken) {
+			nic.ndev->stats.tx_packets++;
+			nic.ndev->stats.tx_bytes += frame_len;
+		}
 		room--;
 	}
 	while (fj_nic_can_read(&r)) {

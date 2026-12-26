@@ -1,7 +1,7 @@
 # Getting started
 
-Download `p2nux-v0.1.uf2` from the
-[v0.1 release](https://github.com/BradHawthorne/p2nux/releases/download/v0.1/p2nux-v0.1.uf2), or build it from
+Download the board image [`p2nux-v0.1.uf2`](https://github.com/BradHawthorne/p2nux/releases/download/v0.1/p2nux-v0.1.uf2)
+from the [v0.1 release page](https://github.com/BradHawthorne/p2nux/releases/tag/v0.1), or build it from
 source ([release.md](release.md)).
 
 Expected SHA-256:
@@ -42,7 +42,7 @@ Every command in `/bin` is part of v0.1's userland ([userspace/README.md](../use
 | Commands | What they do |
 | --- | --- |
 | `sh` | the shell, `p2sh`; its builtins are `cd`, `export`, `history`, `jobs`, `fg`, `bg`, `read` and `exit` |
-| `ls`, `cat`, `cp`, `mv`, `rm`, `ln`, `mkdir`, `touch`, `stat` | list, read, copy, move, remove and link files, make directories, and show a file's status |
+| `ls`, `cat`, `cp`, `mv`, `rm`, `rmdir`, `ln`, `mkdir`, `touch`, `stat` | list, read, copy, move, remove and link files, make and remove directories (`rm` removes files, `rmdir` an empty directory), and show a file's status |
 | `head`, `tail`, `wc`, `grep`, `cmp`, `cksum`, `sha256sum`, `hexdump` | show, count, search, compare, checksum and dump file contents |
 | `echo`, `pwd`, `clear`, `sleep`, `true`, `false`, `test`, `[` | print text, show the directory, clear the screen, wait, and test conditions |
 | `ps`, `free`, `dmesg`, `uname`, `id`, `whoami`, `date`, `issue` | processes, free memory, the kernel log, system and user identity, the clock, and `/etc/issue` |
@@ -63,8 +63,10 @@ Format an SD card partition as ext2 on a Linux host (replace `/dev/sdXN` with th
 device name so you do not erase the wrong disk):
 
 ```sh
-sudo mkfs.ext2 -L p2nux /dev/sdXN
+sudo mkfs.ext2 -b 4096 -O ^resize_inode,^dir_index -N 65536 -L p2nux /dev/sdXN
 ```
+
+These options keep the card within what the board's `fsck.ext2` checks in its memory: `-b 4096` sets 4 KiB blocks, `^resize_inode,^dir_index` leaves out the resize inode and hashed directories, and `-N 65536` fixes the inode count. `mkfs.ext2` on the board itself writes this layout and refuses a card over 16 GiB. `fsck.ext2` also checks a card formatted with Linux's default `mkfs.ext2`, which turns on `resize_inode`; on a default-format card over about 5 GB, though, a full check needs more than the board's 8 MB of RAM, so the options above are recommended.
 
 ## Wi-Fi
 
@@ -82,7 +84,8 @@ Fruit Jam's factory firmware, `wlan0` is not registered: write c6-nic first (bel
    optionally `any`, `wpa2` or `wpa3` on the third:
 
    ```sh
-   printf '%s\n%s\n' 'NETWORK_NAME' 'PASSPHRASE' > /mnt/wifi.psk
+   echo 'NETWORK_NAME' > /mnt/wifi.psk
+   echo 'PASSPHRASE' >> /mnt/wifi.psk
    chmod 600 /mnt/wifi.psk
    ```
 
@@ -102,8 +105,9 @@ Fruit Jam's factory firmware, `wlan0` is not registered: write c6-nic first (bel
 
 ## Wi-Fi firmware for the ESP32-C6
 
-c6-nic is published with v0.1 as three files and their SHA-256 sums: `bootloader.bin`, `partition-table.bin` and
-`c6-nic.bin`, built from [firmware/c6-nic](../firmware/c6-nic/README.md), whose `product.pin.json` holds the same
+c6-nic is published with v0.1 as three files and their SHA-256 sums:
+[`bootloader.bin`](https://github.com/BradHawthorne/p2nux/releases/download/v0.1/bootloader.bin), [`partition-table.bin`](https://github.com/BradHawthorne/p2nux/releases/download/v0.1/partition-table.bin) and
+[`c6-nic.bin`](https://github.com/BradHawthorne/p2nux/releases/download/v0.1/c6-nic.bin), with [`SHA256SUMS`](https://github.com/BradHawthorne/p2nux/releases/download/v0.1/SHA256SUMS). They are built from [firmware/c6-nic](../firmware/c6-nic/README.md), whose `product.pin.json` holds the same
 hashes. It replaces the C6's factory firmware (Adafruit's NINA firmware), which Arduino and CircuitPython programs
 use; **keep a backup to put it back**. This step writes the C6's flash only, never the RP2350's eFuses or the C6's.
 

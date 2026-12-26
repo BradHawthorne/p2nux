@@ -3,6 +3,7 @@
 /* p2nux's /init: PID 1, and the shell and its applets, which every /bin link to /init runs by its name. */
 #define _GNU_SOURCE
 #include "parser.h"
+#include "ext2_common.h"
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -321,12 +322,23 @@ static int octal(const char *s, unsigned *out)
  * bytes, so writing a filesystem image at a partition offset is one command. Reports blocks in and out
  * on stderr like the original, because a short read is a result rather than a failure.
  */
+/* blocks * bs as a byte offset, refused when the product overflows or a signed off_t cannot hold it */
+static int dd_offset(unsigned long long blocks, unsigned long long bs, unsigned long long *bytes)
+{
+    unsigned long long off_max = ((unsigned long long)1 << (sizeof(off_t) * 8 - 1)) - 1;
+
+    if (blocks && bs > ~0ULL / blocks) return -1;
+    *bytes = blocks * bs;
+    return *bytes > off_max ? -1 : 0;
+}
+
 static int do_dd(int argc, char **argv)
 {
     unsigned char *buf = 0;         /* bs bytes, taken when the copy starts: not in every /init's data */
     const char *in = 0, *out = 0;
     unsigned long long bs = 512, count = 0, skip = 0, seek = 0, done = 0, wrote = 0;
-    int fdi = 0, fdo = 1, i, ret = 0;
+    unsigned long long skip_bytes = 0, seek_bytes = 0;
+    int fdi = 0, fdo = 1, i, ret = 0, has_count = 0;
 
     for (i = 1; i < argc; i++) {
         char *eq = strchr(argv[i], '=');
@@ -338,33 +350,37 @@ static int do_dd(int argc, char **argv)
         else if (!strcmp(argv[i], "of")) out = eq + 1;
         else if (parse_ull(eq + 1, &v)) return error("dd: value must be a decimal number");
         else if (!strcmp(argv[i], "bs")) bs = v;
-        else if (!strcmp(argv[i], "count")) count = v;
+        else if (!strcmp(argv[i], "count")) { count = v; has_count = 1; }
         else if (!strcmp(argv[i], "skip")) skip = v;
         else if (!strcmp(argv[i], "seek")) seek = v;
         else return error("dd: if of bs count skip seek");
     }
     if (!bs || bs > 4096) return error("dd: bs must be 1..4096");
+    /* skip and seek are block counts: their byte offsets must fit the multiplication and a signed off_t (32 bits
+     * on the target) before anything is opened, or a wrapped offset writes somewhere else and reports success */
+    if (dd_offset(skip, bs, &skip_bytes)) return error("dd: skip offset too large");
+    if (dd_offset(seek, bs, &seek_bytes)) return error("dd: seek offset too large");
 
     if (in && (fdi = open(in, O_RDONLY)) < 0) return error("dd: open input");
     if (out && (fdo = open(out, O_WRONLY | O_CREAT, 0644)) < 0) {
         if (in) close(fdi);
         return error("dd: open output");
     }
-    if (skip && lseek(fdi, (off_t)(skip * bs), SEEK_SET) < 0) { ret = error("dd: skip"); goto done; }
-    if (seek && lseek(fdo, (off_t)(seek * bs), SEEK_SET) < 0) { ret = error("dd: seek"); goto done; }
+    if (skip && lseek(fdi, (off_t)skip_bytes, SEEK_SET) < 0) { ret = error("dd: skip"); goto done; }
+    if (seek && lseek(fdo, (off_t)seek_bytes, SEEK_SET) < 0) { ret = error("dd: seek"); goto done; }
     {
         /* A regular output is cut at the seek offset, as GNU dd does without conv=notrunc: a copy over a longer file
          * must not keep that file's tail (a lendpack member extracted over an older, longer one did) */
         struct stat st;
 
-        if (out && !fstat(fdo, &st) && S_ISREG(st.st_mode) && ftruncate(fdo, (off_t)(seek * bs)) < 0) {
+        if (out && !fstat(fdo, &st) && S_ISREG(st.st_mode) && ftruncate(fdo, (off_t)seek_bytes) < 0) {
             ret = error("dd: truncate");
             goto done;
         }
     }
     if (!(buf = malloc((size_t)bs))) { ret = error("dd: out of memory"); goto done; }
 
-    while (!count || done < count) {
+    while (!has_count || done < count) {   /* count=0 copies nothing; no count= copies to the end */
         ssize_t n = read(fdi, buf, (size_t)bs), w;
 
         if (n < 0) { ret = error("dd: read"); goto done; }
@@ -495,13 +511,10 @@ static void mk_bmp_set(unsigned char *bm, unsigned bit)
 {
     bm[bit >> 3] |= (unsigned char)(1u << (bit & 7));
 }
+/* mk_has_sb: the one sparse-superblock rule, shared with fsck.ext2 (ext2_common.h). */
 static int mk_has_sb(unsigned g)
 {
-    unsigned long long x;
-    if (g <= 1) return 1;
-    for (x = 3; x <= g; x *= 3) if ((unsigned)x == g) return 1;
-    for (x = 5; x <= g; x *= 5) if ((unsigned)x == g) return 1;
-    return 0;
+    return ext2_sparse_group(g);
 }
 static int mk_pwrite(int fd, const void *buf, size_t n, off_t off)
 {
@@ -549,8 +562,10 @@ static int do_mkfs_ext2(int argc, char **argv)
 
     if (argc != 2) return error("mkfs.ext2 DEVICE");
     dev = argv[1];
-    fd = open(dev, O_RDWR);
-    if (fd < 0) return error("mkfs.ext2: open");
+    /* O_EXCL, as fsck.ext2: Linux refuses a block device that is mounted (EBUSY), so a mounted card is never
+     * formatted underneath its filesystem. An image file opens as before. */
+    fd = open(dev, O_RDWR | O_EXCL);
+    if (fd < 0) return error(errno == EBUSY ? "mkfs.ext2: busy" : "mkfs.ext2: open");
     if (!(mem = malloc(3u * MK_BS))) { ret = error("mkfs.ext2: out of memory"); goto out; }
     buf = mem;
     bbmp = mem + MK_BS;
@@ -870,6 +885,8 @@ struct ext2ck {
     unsigned long nea, eacap;
     unsigned char *ea_used;                     /* a block's bytes claimed, one per byte, kept between blocks */
     struct ext2gd *gd;
+    unsigned resize;                            /* EXT2_FEATURE_COMPAT_RESIZE_INODE: inode 7 keeps the reserved GDT blocks */
+    unsigned long reserved_gdt;                 /* s_reserved_gdt_blocks */
 };
 
 struct fsck_dir {
@@ -952,13 +969,8 @@ static int fsck_read_blk(struct ext2ck *c, unsigned long blk, unsigned char *buf
 }
 static int fsck_has_sb(const struct ext2ck *c, unsigned long g)
 {
-    unsigned long long x;
     if (!c->sparse) return 1;
-    if (g <= 1) return 1;
-    for (x = 3; x <= g; x *= 3) if (x == g) return 1;
-    for (x = 5; x <= g; x *= 5) if (x == g) return 1;
-    for (x = 7; x <= g; x *= 7) if (x == g) return 1;
-    return 0;
+    return ext2_sparse_group(g);
 }
 static unsigned fsck_ft(unsigned mode)
 {
@@ -3074,7 +3086,9 @@ static int fsck_geometry(struct ext2ck *c)
     c->ro = (unsigned)fsck_le32(c->sb + 100);
     if (c->incompat & ~0x2u) return FSCK_UNSUP;
     if (c->ro & ~0x3u) return FSCK_UNSUP;
-    if (c->compat & ~0x28u) return FSCK_UNSUP;
+    if (c->compat & ~0x38u) return FSCK_UNSUP;  /* ext_attr, resize_inode, dir_index */
+    c->resize = (c->compat & 0x10u) != 0;
+    c->reserved_gdt = c->resize ? fsck_le16(c->sb + 206) : 0;
     c->filetype = (c->incompat & 0x2) != 0;
     c->sparse = (c->ro & 0x1) != 0;
     c->large = (c->ro & 0x2) != 0;
@@ -3129,7 +3143,7 @@ static int fsck_geometry(struct ext2ck *c)
             unsigned long in_group = blocks - start;
             unsigned long off = 0;
             if (in_group > bpg) in_group = bpg;
-            if (fsck_has_sb(c, grp)) off = 1 + c->gdt_blocks;
+            if (fsck_has_sb(c, grp)) off = 1 + c->gdt_blocks + c->reserved_gdt;
             c->gd[grp].start = start;
             c->gd[grp].in_group = in_group;
             c->gd[grp].meta = off + 2 + itbl;
@@ -3165,6 +3179,54 @@ static int fsck_geometry(struct ext2ck *c)
     return 0;
 }
 
+/*
+ * The resize inode (EXT2_FEATURE_COMPAT_RESIZE_INODE, inode 7), as mke2fs writes it and e2fsck checks it. Linux's
+ * default mkfs.ext2 turns it on. Its double-indirect block lists the reserved GDT blocks of group 0, each at the
+ * entry numbered one less than its block; each of those is an indirect block listing that reserved block's copies
+ * in the later groups that hold a backup superblock, in group order. The reserved GDT blocks follow the descriptor
+ * table in every group with a superblock and are metadata (gd[].meta counts them). The inode's size ends where its
+ * double-indirect range begins, so a plain file walk would take the whole tree for blocks past the end. This checks
+ * the tree and claims the double-indirect block; a tree that differs is refused, not repaired. Inode 7 stays a
+ * reserved inode (below s_first_ino), so the inode bitmap keeps it in use and no link count is owed.
+ */
+static int fsck_resize_inode(struct ext2ck *c)
+{
+    unsigned char raw[256];
+    unsigned long dind, r, j, g, nb = 0, mine = 0;
+    unsigned long first = 1 + c->gdt_blocks;    /* group 0's first reserved GDT block */
+    int rc;
+
+    if (!c->resize) return 0;
+    if (c->reserved_gdt > FSCK_BS / 4u || first + c->reserved_gdt > c->bpg) return fsck_bad(c, "resize inode");
+    if ((rc = fsck_read_ino(c, 7, raw))) return rc;
+    if ((fsck_le16(raw) & FSCK_IFMT) != FSCK_IFREG || !fsck_le16(raw + 26)) return fsck_bad(c, "resize inode");
+    if (fsck_le32(raw + 32) & (0x4u | 0x1000u | 0x80000u)) return FSCK_UNSUP;
+    for (j = 0; j < 15; j++)
+        if (j != 13 && fsck_le32(raw + 40 + j * 4u)) return fsck_bad(c, "resize inode");
+    dind = fsck_le32(raw + 40 + 13 * 4u);
+    if (!c->reserved_gdt && !dind) return 0;
+    if (!dind || dind >= c->blocks || fsck_is_meta(c, dind)) return fsck_bad(c, "resize inode");
+    if (fsck_take(c, dind, &mine)) return -1;
+    if ((rc = fsck_read_blk(c, dind, c->i1))) return rc;
+    for (j = 0; j < FSCK_BS / 4u; j++) {
+        unsigned long want = (j + 1 >= first && j + 1 < first + c->reserved_gdt) ? j + 1 : 0;
+        if (fsck_le32(c->i1 + j * 4u) != want) return fsck_bad(c, "resize inode");
+    }
+    for (r = 0; r < c->reserved_gdt; r++) {
+        if ((rc = fsck_read_blk(c, first + r, c->i3))) return rc;
+        nb = 0;
+        for (g = 1; g < c->groups; g++) {
+            if (!fsck_has_sb(c, g)) continue;
+            if (nb >= FSCK_BS / 4u) return fsck_bad(c, "resize inode");
+            if (fsck_le32(c->i3 + nb * 4u) != g * c->bpg + first + r) return fsck_bad(c, "resize inode");
+            nb++;
+        }
+        for (j = nb; j < FSCK_BS / 4u; j++)
+            if (fsck_le32(c->i3 + j * 4u)) return fsck_bad(c, "resize inode");
+    }
+    return 0;
+}
+
 static int fsck_claim_meta(struct ext2ck *c)
 {
     unsigned long g, k, mine = 0;
@@ -3194,6 +3256,7 @@ static int fsck_check(struct ext2ck *c)
     if (rc) return rc;
     c->geom_ok = 1;
     if ((rc = fsck_claim_meta(c))) return rc;
+    if ((rc = fsck_resize_inode(c))) return rc;
     ino_b = c->i2;
     for (g = 0; g < c->groups; g++) {
         for (i = 0; i < c->ipg; i++) {
@@ -3201,6 +3264,7 @@ static int fsck_check(struct ext2ck *c)
             unsigned long long off = ((unsigned long long)c->gd[g].it * FSCK_BS) +
                                      (unsigned long long)i * c->inode_size;
             if (fsck_rw(c->fd, ino_b, c->inode_size, off, 0)) { c->why_io = 1; return FSCK_IO; }
+            if (ino == 7 && c->resize) continue;    /* checked by fsck_resize_inode */
             rc = fsck_inode(c, ino, ino_b);
             if (rc) return rc;
         }
@@ -3233,8 +3297,8 @@ static void fsck_free(struct ext2ck *c)
 static __attribute__((noinline)) int do_fsck_ext2(int argc, char **argv)
 {
     struct ext2ck c;
-    unsigned state;
-    int rc, changed = 0, out = 8;
+    unsigned state, mounts, max_mounts;
+    int rc, changed = 0, out = 8, due;
     /* Exit 1 is only a repair or a state word. An open, a short read and a
      * usage error are operational failures, the same 8 a later write uses. */
     if (argc != 2) {
@@ -3261,7 +3325,12 @@ static __attribute__((noinline)) int do_fsck_ext2(int argc, char **argv)
     /* An error flag still gets a check: e2fsck -p clears it when the tree is consistent.
      * A valid filesystem is not opened for repair. e2fsck writes a UUID even then; this one
      * does not. */
-    if ((state & FSCK_ERROR) == 0 && (state & FSCK_VALID)) {
+    /* A valid filesystem is checked anyway once it has been mounted s_max_mnt_count times since its last check
+     * (mkfs.ext2 sets 20): 0 and 0xFFFF mean no such limit, as e2fsck reads them. */
+    mounts = fsck_le16(c.sb + 52);
+    max_mounts = fsck_le16(c.sb + 54);
+    due = max_mounts != 0 && max_mounts != 0xFFFFu && mounts >= max_mounts;
+    if ((state & FSCK_ERROR) == 0 && (state & FSCK_VALID) && !due) {
         fsck_msg("fsck.ext2: clean");
         out = 0;
         goto done;
@@ -3289,6 +3358,15 @@ static __attribute__((noinline)) int do_fsck_ext2(int argc, char **argv)
         } else {
             fsck_msg(changed ? "fsck.ext2: repaired" : "fsck.ext2: marked valid");
             out = 1;
+            /* a full check that found the filesystem consistent starts the mount count again, in the primary
+             * and every backup; s_lastcheck is left as it is, since this checker invents no time */
+            if (mounts) {
+                unsigned char zero[2] = {0, 0};
+                if (fsck_sb_field(&c, 52, zero, 2) || fsync(c.fd)) {
+                    fsck_msg("fsck.ext2: write");
+                    out = 8;
+                }
+            }
         }
     }
 done:
@@ -3465,18 +3543,116 @@ static int do_dmesg(void)
  * rename within a directory is the closest thing to atomic this hardware offers. Until now the machine
  * had no way to perform it.
  */
+/*
+ * The cross-filesystem move. The destination is never touched until the whole source is safely beside it:
+ * a regular file is copied into a temporary file in the destination's directory, synced and closed, a symbolic
+ * link is recreated as a temporary link (it stays a link), and only then is the temporary renamed onto the
+ * destination, which is atomic within that directory. Any failure removes the temporary and leaves both the
+ * destination and the source as they were. Anything but a regular file or a symbolic link is refused before
+ * the destination is looked at. (Opening the destination with O_TRUNC first emptied it when the source was a
+ * directory and the copy then failed, and turned a moved symbolic link into a copy of its target.)
+ */
+static int mv_temp_path(char *tmp, size_t cap, const char *to, unsigned attempt)
+{
+    const char *slash = strrchr(to, '/');
+    size_t dir = slash ? (size_t)(slash - to) + 1 : 0;
+    char num[3 * sizeof(unsigned) + 2], *q = num + sizeof num;
+    unsigned v = attempt;
+    size_t n;
+
+    *--q = 0;
+    do {
+        *--q = (char)('0' + v % 10);
+        v /= 10;
+    } while (v);
+    n = dir + 9 + strlen(q);   /* ".mv.tmp." */
+    if (n >= cap) return -1;
+    memcpy(tmp, to, dir);
+    memcpy(tmp + dir, ".mv.tmp.", 8);
+    memcpy(tmp + dir + 8, q, strlen(q) + 1);
+    return 0;
+}
+
+/* a free temporary name in the destination's directory: *tmp_fd >= 0 for a created file, -1 for a link's name */
+static int mv_temp_name(const char *to, char *tmp, size_t cap, int *tmp_fd, mode_t mode)
+{
+    unsigned attempt;
+
+    for (attempt = 0; attempt < 1000; attempt++) {
+        if (mv_temp_path(tmp, cap, to, attempt)) { errno = ENAMETOOLONG; return -1; }
+        if (tmp_fd) {
+            *tmp_fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, mode & 07777);
+            if (*tmp_fd >= 0) return 0;
+        } else {
+            struct stat st;
+            if (lstat(tmp, &st) && errno == ENOENT) return 0;
+        }
+        if ((tmp_fd && errno != EEXIST) || (!tmp_fd && errno != ENOENT)) return -1;
+    }
+    errno = EEXIST;
+    return -1;
+}
+
+static int mv_cross(const char *from, const char *to, const struct stat *st, char *tmp, char *target);
+
 static int copy_then_unlink(const char *from, const char *to)
 {
-    int in = open(from, O_RDONLY), out, bad;
-    struct stat st;
+    struct stat st, dst;
+    char *tmp;
+    int ret;
 
-    if (in < 0) return error(from);
-    if (fstat(in, &st)) { close(in); return error(from); }
-    out = open(to, O_WRONLY | O_CREAT | O_TRUNC, st.st_mode & 07777);
-    if (out < 0) { close(in); return error(to); }
-    bad = copy_stream(in, out);
-    close(in);
-    if (close(out) || bad) return error("mv: copy");
+    if (lstat(from, &st)) return error(from);
+    if (!S_ISREG(st.st_mode) && !S_ISLNK(st.st_mode)) {
+        errno = S_ISDIR(st.st_mode) ? EISDIR : EINVAL;
+        return error("mv: across filesystems only a regular file or a symbolic link can be moved");
+    }
+    /* a destination directory would take the rename below as a move onto the directory itself */
+    if (!lstat(to, &dst) && S_ISDIR(dst.st_mode)) { errno = EISDIR; return error(to); }
+    /* two PATH_MAX names from the heap, not from /init's stack, which has a 6 KiB bound */
+    if (!(tmp = malloc(2 * 4096))) return error("mv: out of memory");
+    ret = mv_cross(from, to, &st, tmp, tmp + 4096);
+    free(tmp);
+    return ret;
+}
+
+static int mv_cross(const char *from, const char *to, const struct stat *st, char *tmp, char *target)
+{
+    int in, out = -1, bad;
+
+    if (S_ISLNK(st->st_mode)) {
+        ssize_t n = readlink(from, target, 4096);
+
+        if (n < 0) return error(from);
+        if (n == 4096) { errno = ENAMETOOLONG; return error(from); }
+        target[n] = 0;
+        if (mv_temp_name(to, tmp, 4096, 0, 0)) return error(to);
+        if (symlink(target, tmp)) return error(to);
+    } else {
+        in = open(from, O_RDONLY | O_NOFOLLOW);
+        if (in < 0) return error(from);
+        if (mv_temp_name(to, tmp, 4096, &out, st->st_mode)) {
+            close(in);
+            return error(to);
+        }
+        bad = copy_stream(in, out);
+        close(in);
+        if (!bad && fsync(out)) bad = 1;
+        if (close(out) || bad) {
+            unlink(tmp);
+            return error("mv: copy");
+        }
+        /* the mode the source had, whatever the umask left on the new file (the board's libc has chmod, not fchmod) */
+        if (chmod(tmp, st->st_mode & 07777)) {
+            unlink(tmp);
+            return error(to);
+        }
+    }
+    if (rename(tmp, to)) {
+        int saved = errno;
+        unlink(tmp);
+        errno = saved;
+        return error(to);
+    }
     if (unlink(from)) return error("mv: unlink");
     return 0;
 }
@@ -3732,46 +3908,74 @@ static void p2sh_civil_from_days(long long z, int *y, unsigned *m, unsigned *d)
     *y = (int)((long long)yoe + era * 400 + (*m <= 2));
 }
 
+/*
+ * The wall clock in Unix seconds for date: the RTC (/dev/rtc0) when it can be read, else the system's
+ * CLOCK_REALTIME, which the RTC sets at boot where the kernel has an RTC driver and NTP sets otherwise. A release
+ * kernel without an RTC driver has no /dev/rtc0, and date still reads the clock. 0 with *known 0 when the clock was
+ * not set since power-on (below 2024-01-01); -1 on a read error.
+ */
+#define P2SH_CLOCK_FLOOR 1704067200ull
+
+static int p2sh_wall_seconds(unsigned long long *sec, int *known)
+{
+    struct p2sh_rtc_time t;
+    struct timespec ts;
+    int fd = open("/dev/rtc0", O_RDONLY), r;
+
+    *known = 0;
+    *sec = 0;
+    if (fd >= 0) {
+        r = ioctl(fd, P2SH_RTC_RD_TIME, &t);
+        close(fd);
+        if (r) return errno == EINVAL ? 0 : -1;     /* EINVAL: the RTC was never set */
+        *sec = (unsigned long long)p2sh_days_from_civil(t.year + 1900, (unsigned)t.mon + 1, (unsigned)t.mday) * 86400u +
+               (unsigned)(t.hour * 3600 + t.min * 60 + t.sec);
+        *known = 1;
+        return 0;
+    }
+    if (clock_gettime(CLOCK_REALTIME, &ts)) return -1;
+    if (ts.tv_sec < (time_t)P2SH_CLOCK_FLOOR) return 0;
+    *sec = (unsigned long long)ts.tv_sec;
+    *known = 1;
+    return 0;
+}
+
 static int do_date(int argc, char **argv)
 {
-    /* date [SECONDS]: the wall clock in Unix seconds, read from the RTC (/dev/rtc0; a kernel without an RTC driver
-     * has none, and date says so); SECONDS sets it and the system's clock. A clock not set since the power came reads "unknown" -
-     * never boot seconds passed off as the wall's. */
+    /* date [SECONDS]: the wall clock in Unix seconds, read from the RTC (/dev/rtc0) or, without one (a kernel with no
+     * RTC driver), from CLOCK_REALTIME; SECONDS sets the system's clock and the RTC when there is one. A clock not
+     * set since the power came reads "unknown" - never boot seconds passed off as the wall's. */
     struct p2sh_rtc_time t;
     unsigned long long sec;
-    int fd, r;
+    int known;
 
     if (argc > 2) return error("date [SECONDS]");
-    fd = open("/dev/rtc0", argc == 2 ? O_RDWR : O_RDONLY);
-    if (fd < 0) return error("/dev/rtc0");
     if (argc == 2) {
         char *end = 0;
         struct timespec now;
         unsigned mon, mday;
-        int year;
+        int year, fd;
 
         sec = strtoull(argv[1], &end, 10);
-        if (!end || *end || sec < 1704067200ull) { close(fd); return error("date: SECONDS below wall floor"); }
-        p2sh_civil_from_days((long long)(sec / 86400), &year, &mon, &mday);
-        memset(&t, 0, sizeof(t));
-        t.sec = (int)(sec % 60); t.min = (int)(sec / 60 % 60); t.hour = (int)(sec / 3600 % 24);
-        t.mday = (int)mday; t.mon = (int)mon - 1; t.year = year - 1900;
+        if (!end || *end || sec < 1704067200ull) return error("date: SECONDS below wall floor");
         memset(&now, 0, sizeof(now));
         now.tv_sec = (time_t)sec;
-        if (ioctl(fd, P2SH_RTC_SET_TIME, &t) || clock_settime(CLOCK_REALTIME, &now)) {
+        fd = open("/dev/rtc0", O_RDWR);
+        if (fd >= 0) {
+            p2sh_civil_from_days((long long)(sec / 86400), &year, &mon, &mday);
+            memset(&t, 0, sizeof(t));
+            t.sec = (int)(sec % 60); t.min = (int)(sec / 60 % 60); t.hour = (int)(sec / 3600 % 24);
+            t.mday = (int)mday; t.mon = (int)mon - 1; t.year = year - 1900;
+            if (ioctl(fd, P2SH_RTC_SET_TIME, &t)) { close(fd); return error("date: set"); }
             close(fd);
-            return error("date: set");
         }
+        if (clock_settime(CLOCK_REALTIME, &now)) return error("date: set");
     }
-    r = ioctl(fd, P2SH_RTC_RD_TIME, &t);
-    close(fd);
-    if (r) {
-        if (errno != EINVAL) return error("date: read");
+    if (p2sh_wall_seconds(&sec, &known)) return error("date: read");
+    if (!known) {
         text(1, "unknown\n");
         return 0;
     }
-    sec = (unsigned long long)p2sh_days_from_civil(t.year + 1900, (unsigned)t.mon + 1, (unsigned)t.mday) * 86400u +
-          (unsigned)(t.hour * 3600 + t.min * 60 + t.sec);
     number(1, (unsigned long)sec);
     text(1, "\n");
     return 0;
@@ -4224,7 +4428,7 @@ static int jobs_kill(unsigned want, int sig)
 static int owned(const char *name)
 {
     static const char names[] = "sh\0echo\0pwd\0cd\0ls\0cat\0mkdir\0cp\0rm\0mount\0umount\0sync\0ps\0free\0sleep\0"
-                                "reboot\0halt\0poweroff\0shutdown\0"
+                                "reboot\0halt\0poweroff\0shutdown\0rmdir\0"
                                 "issue\0kill\0dd\0chown\0chgrp\0chmod\0mkfs.ext2\0fsck.ext2\0stat\0dmesg\0mv\0ln\0touch\0date\0"
                                 "df\0du\0cmp\0test\0[\0true\0false\0id\0whoami\0export\0history\0jobs\0fg\0bg\0"
                                 "head\0tail\0wc\0grep\0uname\0clear\0";
@@ -5155,10 +5359,11 @@ static __attribute__((noinline)) int command_main(int argc, char **argv)
         return 1;
     } else if (!strcmp(name, ":")) {
         return 0;
-    } else if (!strcmp(name, "mkdir") || !strcmp(name, "rm")) {
+    } else if (!strcmp(name, "mkdir") || !strcmp(name, "rm") || !strcmp(name, "rmdir")) {
         if (argc < 2) return error("missing path");
         for (int i = 1; i < argc; ++i) {
-            int r = name[0] == 'm' ? mkdir(argv[i], 0755) : unlink(argv[i]);
+            /* rm unlinks a file; rmdir removes an empty directory (rm does not remove directories) */
+            int r = name[0] == 'm' ? mkdir(argv[i], 0755) : !strcmp(name, "rm") ? unlink(argv[i]) : rmdir(argv[i]);
             if (r) result = error(argv[i]);
         }
     } else if (!strcmp(name, "cp")) {

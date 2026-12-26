@@ -98,7 +98,27 @@ static void fj_sd_train(void)
 
 	if (!scratch)
 		return;
-	fruitjam_sd_hs_train(scratch, true, fj_sd_part_lba > 1 ? fj_sd_part_lba - 1 : 0);
+	/*
+	 * A sector no filesystem owns (K7 lap 8): below the lowest start of all four MBR entries, not only entry 1,
+	 * which need not be the first on disk. Sector 0 is the MBR itself. With no MBR, no entry, or a partition
+	 * starting at sector 1 (a GPT disk's protective MBR among them), there is no such gap and nothing is written
+	 * (write_lba 0: writes stay at the default timing).
+	 */
+	{
+		u32 first = 0, e;
+		int n = fruitjam_sd_read(0, scratch);
+
+		if (n == 512 && scratch[510] == 0x55 && scratch[511] == 0xaa) {
+			for (e = 0; e < 4; ++e) {
+				const u8 *pe = scratch + 446 + e * 16;
+				u32 lba = pe[8] | ((u32)pe[9] << 8) | ((u32)pe[10] << 16) | ((u32)pe[11] << 24);
+
+				if (lba && (!first || lba < first))
+					first = lba;
+			}
+		}
+		fruitjam_sd_hs_train(scratch, true, first > 1 ? first - 1 : 0);
+	}
 	kfree(scratch);
 	fruitjam_sd_hs_get(&hs);
 	if (hs.kept)

@@ -51,7 +51,7 @@ GIT_INDEX_FILE=$idx git add -A
 
 # picotool 2.1.1 as docs/boot.md builds it, so pico-sdk does not fetch and build its own
 PICO_SDK_PATH=$B/sdk/pico-sdk PICO_TOOLCHAIN_PATH=$B/sdk/arm-gcc cmake -S boot/stub -B "$out/stub" -G Ninja \
-    -Dpicotool_DIR="$B/sdk/picotool-install/picotool" -DP2NUX_FAULT_CAPTURE=ON -DP2NUX_WATCHDOG_BOOTSEL=OFF "-DP2NUX_BUILD_DATE=$STUB_DATE" > "$out/stub.log"
+    -Dpicotool_DIR="$B/sdk/picotool-install/picotool" -DP2NUX_FAULT_CAPTURE=OFF -DP2NUX_USB_RESET=OFF -DP2NUX_WATCHDOG_BOOTSEL=OFF "-DP2NUX_BUILD_DATE=$STUB_DATE" > "$out/stub.log"
 ninja -C "$out/stub" >> "$out/stub.log"
 
 upto=$(python3 -c "import json, sys; print(json.load(open(sys.argv[1]))['upto'])" "kernel/identities/$IDENT.json")

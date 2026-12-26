@@ -76,7 +76,7 @@ with the Images named there.
    `rp2350.c` and the SD driver find clk_sys by the path `/sysclk`, not by a `clocks` phandle.
 6. **Instruments.** Open: the UDC's development build has a `/proc/fjudc` control (the re-arm switch), to move to
    debugfs.
-7. **Profiles and lab code.** Met (2026-11-25): the `CONFIG_FRUITJAM_DEV` paths (the BOOTSEL and hang restarts,
+7. **Build profiles and development switches.** Met (2026-11-25): the `CONFIG_FRUITJAM_DEV` paths (the BOOTSEL and hang restarts,
    the 1200-baud touch, the re-arm switch, the debugger's access left open) are layer 10, ours, and layers 04-05
    carry the production form of the three files it changes (Layer 10). Whether a "reboot to the boot ROM" belongs in
    layer 1 is a question for the RFC.
@@ -325,7 +325,7 @@ against a card model under ASan and UBSan, and its PIO programs run cycle by cyc
    stub's fault record at 0x2007ba00) are fixed in the source. Each moves to the device tree with the MMC host.
 6. **Instruments.** None: the development driver's `/proc` controls and per-phase timings are left out. The engine
    keeps its counters in `struct fruitjam_sd_info`, read by the tests only.
-7. **Profiles and lab code.** None: the development driver's bench and its `CONFIG_FRUITJAM_DEV` paths are left
+7. **Build profiles and development switches.** None: the development driver's bench and its `CONFIG_FRUITJAM_DEV` paths are left
    out, and `FRUITJAM_SD` does not depend on `FRUITJAM_DEV`. Open: the boot-time training writes a test pattern to
    the sector below the first partition, which no filesystem owns but a partitioning tool could; an MMC host would
    tune with CMD19 instead, which the card's default and high-speed modes do not offer.
@@ -403,7 +403,7 @@ pings in 10 minutes, all answered (the router 19 ms on average, one.one.one.one 
    (`of_machine_is_compatible`), with no node of its own; the pins, PIO2, its state machine and program slots, the
    DMA channels and the link's 18 MHz are fixed in the source.
 6. **Instruments.** None: the development driver's `/proc/c6nic` is left out. `wlan0`'s counters are the standard ones.
-7. **Profiles and lab code.** None: `FRUITJAM_C6` does not depend on `FRUITJAM_DEV`, and the development driver's
+7. **Build profiles and development switches.** None: `FRUITJAM_C6` does not depend on `FRUITJAM_DEV`, and the development driver's
    maintenance claim, polling modes and turn log are left out.
 8. **Names.** Open: `wlan0` by name, before the stack could name it; `/dev/c6ctl` and `c6-nic` are the board's.
 9. **Licence and provenance.** Every file is GPL-2.0-only with the owner's copyright, and ip-check passes. The
@@ -430,7 +430,7 @@ bootsel` and `reboot hang`, the BOOTSEL restart when a host sets the USB-CDC con
 re-arm switch, and ACCESSCTRL left open to the debugger. It is ours for good: never sent, never in a release, and
 switched on only by the development identities (`rp2350-wifi-dev`, `rp2350-display-dev`, `rp2350-input-dev`). It changes
 `mach-fruitjam/Kconfig`, `rp2350.c` and `udc-rp2350.c` by line (the
-series' split files), so layers 04-05 hold what a production build compiles and the upstream copy has no lab code.
+series' split files), so layers 04-05 hold what a production build compiles and the upstream copy has no development-only code.
 The production form was cut by `unifdef -UCONFIG_FRUITJAM_DEV`, with ACCESSCTRL's lock folded to its production
 value by hand: a production build compiles the same code before and after the move.
 

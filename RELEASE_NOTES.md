@@ -24,7 +24,7 @@ flash bundle (`bootloader.bin`, `partition-table.bin`, `c6-nic.bin`, `SHA256SUMS
 
 ## What is in v0.1
 
-- Boot from flash through p2nux's boot stub with slot hash verification; Linux runs in place (XIP) from flash.
+- Boot from flash through p2nux's boot stub, which measures and records the slot SHA-256 hashes; Linux runs in place (XIP) from flash.
 - HDMI output from HSTX: 1280×720 at 60 Hz, 160×45 text console (`ttyFJ0`).
 - USB-A host behind the board's hub: USB keyboards and mice as Linux input devices (`/dev/input/event*`).
 - microSD card block device (`/dev/fjsd`); its ext2 partition is checked with `fsck.ext2` and mounted at `/mnt`.

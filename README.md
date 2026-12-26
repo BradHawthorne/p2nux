@@ -1,5 +1,7 @@
 # p2nux
 
+[![CI](https://github.com/BradHawthorne/p2nux/actions/workflows/ci.yml/badge.svg)](https://github.com/BradHawthorne/p2nux/actions/workflows/ci.yml)
+
 **Mainline Linux on the Adafruit Fruit Jam — lean, reproducible, and built down to the bare silicon.**
 
 p2nux is a single-target Linux distribution for the **Adafruit Fruit Jam** (RP2350B, Arm Cortex-M33, no MMU).
@@ -56,7 +58,7 @@ Each feature has been verified on a Fruit Jam; see [docs/layers.md](docs/layers.
 
 | Feature | Details |
 | --- | --- |
-| Flash boot to `/init` and shell | p2nux boot stub with verified slot hashes ([boot](docs/boot.md)) |
+| Flash boot to `/init` and shell | p2nux boot stub, which measures and records the slot SHA-256 hashes ([boot](docs/boot.md)) |
 | One-file UF2 install | Boot stub, XIP kernel, and romfs userland in one drag-and-drop UF2 ([release file](docs/release.md)) |
 | HDMI text console | 1280×720 @ 60 Hz over HSTX, 160×45 console ([layer 11](docs/layers.md)) |
 | USB host | Keyboards and mice as `/dev/input/event*` ([layer 12](docs/layers.md)) |

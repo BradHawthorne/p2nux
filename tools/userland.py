@@ -49,7 +49,7 @@ INIT_STACK, APP_STACK = 8192, 4096
 # Every command /init answers to by name (p2sh.c's owned(), less the builtins that only a running shell can be:
 # export, history, jobs, fg and bg) has a /bin link to /init, so a program that execs it by path finds it and
 # `ls /bin` tells the truth. A shell app of the same name replaces its link.
-COMMANDS = ("sh echo pwd cd ls cat mkdir cp rm mount umount sync ps free sleep reboot halt poweroff shutdown "
+COMMANDS = ("sh echo pwd cd ls cat mkdir cp rm mount umount sync ps free sleep reboot halt poweroff shutdown rmdir "
             "issue kill dd chown chgrp chmod mkfs.ext2 fsck.ext2 stat dmesg mv ln touch date df du cmp test [ true false "
             "id whoami head tail wc grep uname clear").split()
 APPS = "head tail wc hexdump clear uname cksum sha256sum reboot grep typekeys".split()

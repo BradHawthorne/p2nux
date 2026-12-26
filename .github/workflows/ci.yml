@@ -14,7 +14,7 @@ jobs:
   host-checks:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           # ip-check.py reads every commit reachable from any ref, so fetch the whole history.
           fetch-depth: 0
@@ -36,6 +36,11 @@ jobs:
               raise SystemExit(f"{dest.name}: sha256 {got} != pinned {pin['sha256']}")
           print(f"{dest.name}: sha256 matches the pin")
           PY
+
+      # test_embed_dtb compiles the stub's device tree with cpp and dtc; without dtc it skips. The ext2 tests compare
+      # mkfs.ext2 and fsck.ext2 with e2fsprogs' e2fsck and mkfs.ext2, and skip without them.
+      - name: Device tree compiler and e2fsprogs
+        run: sudo apt-get update && sudo apt-get install -y device-tree-compiler e2fsprogs
 
       - name: Licence and publication gate
         run: python3 tools/ip-check.py

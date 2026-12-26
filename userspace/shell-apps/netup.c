@@ -263,22 +263,45 @@ static long write_resolv(const char *path, const struct dhcp_lease *l)
 static int sntp_once(struct net *n, uint32_t addr)
 {
 	struct p2_sockaddr_in srv = { P2_AF_INET, 0, addr, { 0 } };
-	uint8_t q[48];
+	uint8_t q[48], nonce[8], reply[48];
 	uint32_t sec, usec;
 	struct p2_timespec now = { 0, 0 }, set;
 	struct p2_line l = { 0, { 0 } };
 	long fd = p2_socket(P2_AF_INET, P2_SOCK_DGRAM, 0);
-	int ok;
+	int ok = 0, i;
 
 	srv.port = p2_htons(123);
-	sntp_build(q);
 	if (fd < 0)
 		return -1;
-	{
-		struct p2_pollfd p = { (int)fd, P2_POLLIN, 0 };
+	/* a nonce the reply must echo, so a reply to an earlier request or a guess is not taken */
+	if (p2_getrandom(nonce, sizeof nonce) != (long)sizeof nonce) {
+		uint64_t mix = p2_now_us() ^ ((uint64_t)p2_getpid() << 32) ^ (uint64_t)(uintptr_t)nonce;
 
-		ok = p2_sendto((int)fd, q, sizeof(q), 0, &srv, sizeof(srv)) == sizeof(q) && p2_poll(&p, 1, 2000) == 1 &&
-		     p2_recv((int)fd, q, sizeof(q)) == sizeof(q) && !sntp_parse(q, sizeof(q), &sec, &usec);
+		for (i = 0; i < 8; i++) {
+			mix ^= mix << 13; mix ^= mix >> 7; mix ^= mix << 17;
+			nonce[i] = (uint8_t)(mix >> (i * 8 % 56));
+		}
+	}
+	sntp_build(q, nonce);
+	/* connected: only the server asked, from port 123, can answer */
+	if (p2_connect((int)fd, &srv, sizeof srv) == 0 && p2_sendto((int)fd, q, sizeof(q), 0, 0, 0) == sizeof(q)) {
+		uint64_t deadline = p2_now_ms() + 2000;
+
+		for (;;) {
+			struct p2_pollfd p = { (int)fd, P2_POLLIN, 0 };
+			uint64_t t = p2_now_ms();
+			long got;
+
+			if (t >= deadline || p2_poll(&p, 1, (int)(deadline - t)) != 1)
+				break;
+			got = p2_recv((int)fd, reply, sizeof reply);
+			if (got < 0 && got != -P2_EINTR)
+				break;		/* refused: nothing listens there */
+			if (got == sizeof reply && !sntp_parse(reply, sizeof reply, nonce, &sec, &usec)) {
+				ok = 1;
+				break;
+			}
+		}
 	}
 	p2_close((int)fd);
 	if (!ok)

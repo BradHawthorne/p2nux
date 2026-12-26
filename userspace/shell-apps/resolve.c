@@ -32,6 +32,12 @@ int p2_resolve(const char *name, uint32_t *addr, const char **why)
     fd = p2_socket(P2_AF_INET, P2_SOCK_DGRAM, 0);
     if (fd < 0)
         return -1;
+    /* connected: the kernel drops datagrams from any other address or port, so only the server asked can answer */
+    if (p2_connect((int)fd, &srv, sizeof(srv)) < 0) {
+        p2_close((int)fd);
+        *why = "error";
+        return -1;
+    }
     *why = "timeout";
     for (tries = 0; tries < 2 && ret == -1; tries++) {
         uint64_t until = p2_now_ms() + 2000;
@@ -50,7 +56,7 @@ int p2_resolve(const char *name, uint32_t *addr, const char **why)
             n = p2_recv((int)fd, a, sizeof(a));
             if (n <= 0)
                 continue;
-            r = dns_answer(a, (size_t)n, id, addr);
+            r = dns_answer(a, (size_t)n, id, q, qn, addr);
             if (r == 0) {
                 ret = 0;
                 break;

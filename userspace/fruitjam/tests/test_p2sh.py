@@ -389,5 +389,373 @@ class StackBound(unittest.TestCase):
         self.assertIn("--bound a.c:f: not one function of the program", r.stdout)
 
 
+class AuditFixes(unittest.TestCase):
+    """The audits of v0.1: GPT Astra's P2A-001 to P2A-006 (the ext2 sparse-superblock rule, cross-filesystem mv, dd's
+    offsets and count, and fsck.ext2's mount-count threshold) and Opus 5.6's (resize_inode, mkfs.ext2's O_EXCL, date
+    without /dev/rtc0, and rmdir)."""
+
+    def sh(self, *args, cwd=None, timeout=120):
+        return subprocess.run([str(P2SH), "sh", "-c", *args] if len(args) == 1 else [str(P2SH), *args], cwd=cwd,
+                              capture_output=True, timeout=timeout)
+
+    def applet(self, name, *args, timeout=600):
+        """an applet run by its own name, as the installed links run it"""
+        return subprocess.run([str(P2SH), name, *args], executable=str(P2SH), capture_output=True, timeout=timeout)
+
+    # ---- P2A-001 ----
+    def test_sparse_superblock_predicate(self):
+        """the one rule mkfs.ext2 and fsck.ext2 share: groups 0, 1 and the powers of 3, 5 and 7"""
+        groups = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 24, 25, 26, 27, 28, 48, 49, 50, 80, 81, 82, 124, 125, 126, 343]
+
+        def power_of(g, p):
+            x = p
+            while x < g:
+                x *= p
+            return x == g
+        want = [g <= 1 or any(power_of(g, p) for p in (3, 5, 7)) for g in groups]
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "pred.c"
+            src.write_text('#include <stdio.h>\n#include "ext2_common.h"\n'
+                           'int main(void) {\n'
+                           f'    static const unsigned long g[] = {{{', '.join(map(str, groups))}, ~0UL}};\n'
+                           '    for (unsigned i = 0; i < sizeof g / sizeof g[0]; i++)\n'
+                           '        printf("%d\\n", ext2_sparse_group(g[i]));\n'
+                           '    return 0;\n}\n')
+            exe = Path(d) / "pred"
+            subprocess.run(["gcc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(HERE), str(src), "-o",
+                            str(exe)], check=True)
+            got = [int(x) for x in subprocess.run([str(exe)], capture_output=True, text=True, check=True).stdout.split()]
+        self.assertEqual(got, [int(w) for w in want] + [0])
+        for g in (7, 49, 343):
+            self.assertTrue(want[groups.index(g)], g)
+
+    def e2fsck(self):
+        return shutil.which("e2fsck") or next((p for p in ("/sbin/e2fsck", "/usr/sbin/e2fsck")
+                                              if os.path.isfile(p)), None)
+
+    def clear_valid(self, image):
+        with open(image, "r+b") as f:
+            f.seek(1024 + 58)
+            state = int.from_bytes(f.read(2), "little")
+            f.seek(1024 + 58)
+            f.write((state & ~1).to_bytes(2, "little"))
+
+    def test_mkfs_ext2_sparse_matrix_against_e2fsck(self):
+        """sparse images from 64 MiB to 16 GiB: every backup superblock where Linux expects it, judged by e2fsck -fn
+        and by our own fsck.ext2 once the clean flag is cleared; past 16 GiB mkfs.ext2 refuses"""
+        e2fsck = self.e2fsck()
+        mib = 1 << 20
+        sizes = [(64, 1), (896, 7), (1024, 8), (1152, 9), (2048, 16), (3200, 25), (3456, 27), (4096, 32),
+                 (6400, 50), (10368, 81), (16000, 125), (16384, 128)]
+        results = []
+        with tempfile.TemporaryDirectory() as d:
+            image = Path(d) / "disk.img"
+            for mb, groups in sizes:
+                with image.open("wb") as f:
+                    f.truncate(mb * mib)
+                r = self.applet("mkfs.ext2", str(image))
+                self.assertEqual(r.returncode, 0, (mb, r.stderr))
+                self.assertIn(f" {groups} groups\n".encode(), r.stderr, (mb, r.stderr))
+                line = f"{mb} MiB/{groups} groups:"
+                if e2fsck:
+                    e = subprocess.run([e2fsck, "-fn", str(image)], capture_output=True, text=True, timeout=600)
+                    self.assertEqual(e.returncode, 0, (mb, e.stdout, e.stderr))
+                    line += " e2fsck clean;"
+                else:
+                    line += " e2fsck absent;"
+                self.clear_valid(image)
+                f = self.applet("fsck.ext2", str(image))
+                self.assertIn(f.returncode, (0, 1), (mb, f.stdout, f.stderr))
+                self.assertNotIn(b"corrupt", f.stderr.lower(), (mb, f.stderr))
+                if e2fsck:
+                    e = subprocess.run([e2fsck, "-fn", str(image)], capture_output=True, text=True, timeout=600)
+                    self.assertEqual(e.returncode, 0, (mb, "after fsck.ext2", e.stdout, e.stderr))
+                line += f" fsck.ext2 {f.stderr.decode().strip()!r}"
+                results.append(line)
+                image.unlink()
+            with image.open("wb") as f:
+                f.truncate(16384 * mib + mib)
+            r = self.applet("mkfs.ext2", str(image))
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn(b"too large", r.stderr)
+            self.assertEqual(image.read_bytes()[1024 + 56:1024 + 58], b"\0\0", "a refused format writes nothing")
+        print("\n    sparse ext2 matrix: " + " | ".join(results), file=sys.stderr)
+
+    # ---- P2A-002 and P2A-006 ----
+    def two_filesystems(self):
+        a = tempfile.TemporaryDirectory(dir="/dev/shm")
+        b = tempfile.TemporaryDirectory(dir="/tmp")
+        if os.stat(a.name).st_dev == os.stat(b.name).st_dev:
+            a.cleanup()
+            b.cleanup()
+            self.skipTest("/dev/shm and /tmp are one filesystem here")
+        return a, b
+
+    def test_cross_filesystem_mv_of_a_directory_keeps_the_destination(self):
+        a, b = self.two_filesystems()
+        with a, b:
+            src = Path(a.name) / "srcdir"
+            src.mkdir()
+            (src / "inside").write_text("x")
+            dst = Path(b.name) / "dest"
+            dst.write_bytes(b"precious\n")
+            r = self.applet("mv", str(src), str(dst))
+            self.assertNotEqual(r.returncode, 0)
+            self.assertEqual(dst.read_bytes(), b"precious\n")
+            self.assertTrue((src / "inside").exists())
+            self.assertEqual(sorted(p.name for p in Path(b.name).iterdir()), ["dest"])
+
+    def test_cross_filesystem_mv_keeps_a_symbolic_link(self):
+        a, b = self.two_filesystems()
+        with a, b:
+            src = Path(a.name) / "link"
+            src.symlink_to("target/path")
+            dst = Path(b.name) / "moved"
+            r = self.applet("mv", str(src), str(dst))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertTrue(dst.is_symlink())
+            self.assertEqual(os.readlink(dst), "target/path")
+            self.assertFalse(src.is_symlink())
+            # over an existing regular file, which the link replaces
+            src.symlink_to("other")
+            dst.write_bytes(b"old") if not dst.is_symlink() else None
+            (Path(b.name) / "plain").write_bytes(b"old")
+            r = self.applet("mv", str(src), str(Path(b.name) / "plain"))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertTrue((Path(b.name) / "plain").is_symlink())
+            self.assertEqual(os.readlink(Path(b.name) / "plain"), "other")
+            self.assertEqual(sorted(p.name for p in Path(b.name).iterdir()), ["moved", "plain"])
+
+    def test_cross_filesystem_mv_of_a_file_replaces_the_destination_whole(self):
+        a, b = self.two_filesystems()
+        with a, b:
+            src = Path(a.name) / "file"
+            src.write_bytes(b"new contents\n")
+            src.chmod(0o640)
+            dst = Path(b.name) / "dest"
+            dst.write_bytes(b"older and longer contents\n")
+            r = self.applet("mv", str(src), str(dst))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(dst.read_bytes(), b"new contents\n")
+            self.assertEqual(stat.S_IMODE(dst.stat().st_mode), 0o640)
+            self.assertFalse(src.exists())
+            self.assertEqual(sorted(p.name for p in Path(b.name).iterdir()), ["dest"])
+            # a FIFO is refused, destination untouched
+            fifo = Path(a.name) / "fifo"
+            os.mkfifo(fifo)
+            r = self.applet("mv", str(fifo), str(dst))
+            self.assertNotEqual(r.returncode, 0)
+            self.assertEqual(dst.read_bytes(), b"new contents\n")
+
+    # ---- P2A-003 and P2A-004 ----
+    def test_dd_refuses_offsets_that_do_not_fit(self):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "in").write_bytes(b"abcdefgh")
+            out = Path(d) / "out"
+            for args in (f"bs=4096 seek={1 << 52}",      # bs * seek wraps to 0
+                         f"bs=4096 skip={1 << 52}",
+                         f"bs=512 seek={1 << 55}",       # 2**63 bytes: past a signed 64-bit off_t
+                         f"bs=1 seek={1 << 63}"):          # 2**63, past a signed 64-bit off_t
+                with self.subTest(args=args):
+                    out.write_bytes(b"keep me")
+                    r = self.sh(f"dd if=in of=out {args}", cwd=d)
+                    self.assertNotEqual(r.returncode, 0, r.stderr)
+                    self.assertIn(b"too large", r.stderr)
+                    self.assertEqual(out.read_bytes(), b"keep me")
+                    (Path(d) / "fresh").unlink(missing_ok=True)
+                    r = self.sh(f"dd if=in of=fresh {args}", cwd=d)
+                    self.assertNotEqual(r.returncode, 0)
+                    self.assertFalse((Path(d) / "fresh").exists(), "a refused dd creates no output")
+
+    def test_dd_count_zero_copies_nothing(self):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "in").write_bytes(b"abcdefgh")
+            r = self.sh("dd if=in of=out count=0", cwd=d)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual((Path(d) / "out").read_bytes(), b"")
+            self.assertIn(b"0 bytes", r.stderr)
+            r = self.sh("dd if=in of=all", cwd=d)
+            self.assertEqual((Path(d) / "all").read_bytes(), b"abcdefgh")
+            r = self.sh("dd if=in of=one count=1 bs=3", cwd=d)
+            self.assertEqual((Path(d) / "one").read_bytes(), b"abc")
+
+    # ---- P2A-005 ----
+    def sb_field(self, image, off, size=2):
+        with open(image, "rb") as f:
+            f.seek(1024 + off)
+            return int.from_bytes(f.read(size), "little")
+
+    def set_sb_field(self, image, off, value, size=2):
+        with open(image, "r+b") as f:
+            f.seek(1024 + off)
+            f.write(value.to_bytes(size, "little"))
+
+    def test_fsck_ext2_honours_the_mount_count_threshold(self):
+        with tempfile.TemporaryDirectory() as d:
+            image = Path(d) / "fs.img"
+
+            def fresh():
+                with image.open("wb") as f:
+                    f.truncate(8 << 20)
+                r = self.applet("mkfs.ext2", str(image))
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual(self.sb_field(image, 54), 20)
+                return self.sb_field(image, 12, 4)
+
+            free = fresh()
+            # clean, below the threshold: fast acceptance, even with a wrong free count
+            self.set_sb_field(image, 52, 19)
+            self.set_sb_field(image, 12, free + 7, 4)
+            r = self.applet("fsck.ext2", str(image))
+            self.assertEqual((r.returncode, r.stderr), (0, b"fsck.ext2: clean\n"))
+            self.assertEqual(self.sb_field(image, 12, 4), free + 7)
+            self.assertEqual(self.sb_field(image, 52), 19)
+
+            # clean, at the threshold, wrong free count: full check, repair, mount count reset
+            self.set_sb_field(image, 52, 20)
+            r = self.applet("fsck.ext2", str(image))
+            self.assertNotEqual(r.stderr, b"fsck.ext2: clean\n")
+            self.assertEqual(r.returncode, 1, r.stderr)
+            self.assertIn(b"repaired", r.stderr)
+            # the full check rewrote the free count from its walk (one less than fresh: it made /lost+found)
+            self.assertNotEqual(self.sb_field(image, 12, 4), free + 7)
+            self.assertEqual(self.sb_field(image, 12, 4), free - 1)
+            self.assertEqual(self.sb_field(image, 52), 0)
+            self.assertEqual(self.sb_field(image, 58) & 1, 1)
+            r = self.applet("fsck.ext2", str(image))
+            self.assertEqual((r.returncode, r.stderr), (0, b"fsck.ext2: clean\n"))
+
+            # past the threshold too
+            self.set_sb_field(image, 52, 25)
+            r = self.applet("fsck.ext2", str(image))
+            self.assertEqual(r.returncode, 1, r.stderr)
+            self.assertEqual(self.sb_field(image, 52), 0)
+
+            # no limit: s_max_mnt_count 0 or 0xFFFF keeps the fast path
+            for limit in (0, 0xFFFF):
+                self.set_sb_field(image, 54, limit)
+                self.set_sb_field(image, 52, 4000)
+                r = self.applet("fsck.ext2", str(image))
+                self.assertEqual((r.returncode, r.stderr), (0, b"fsck.ext2: clean\n"), limit)
+
+            # dirty, or the error flag: full check, mount count reset
+            fresh()
+            self.set_sb_field(image, 52, 3)
+            self.clear_valid(image)
+            r = self.applet("fsck.ext2", str(image))
+            self.assertEqual(r.returncode, 1, r.stderr)
+            self.assertEqual(self.sb_field(image, 52), 0)
+            fresh()
+            self.set_sb_field(image, 52, 3)
+            self.set_sb_field(image, 58, self.sb_field(image, 58) | 2)
+            r = self.applet("fsck.ext2", str(image))
+            self.assertEqual(r.returncode, 1, r.stderr)
+            self.assertEqual(self.sb_field(image, 52), 0)
+            self.assertEqual(self.sb_field(image, 58) & 2, 0)
+
+
+    # ---- Opus 5.6 audit ----
+    def test_fsck_ext2_checks_linux_default_format_with_resize_inode(self):
+        """Opus 5.6 #2: Linux's default mkfs.ext2 turns on resize_inode (inode 7 and the reserved GDT blocks).
+        A dirty default-format image from 64 MiB to 16 GiB gets a full check that succeeds, and e2fsck -fn finds it
+        clean afterwards; a resize inode whose tree is damaged is refused."""
+        mkfs = shutil.which("mkfs.ext2") or "/usr/sbin/mkfs.ext2"
+        if not os.path.isfile(mkfs):
+            self.skipTest("mkfs.ext2 (e2fsprogs) makes the Linux default format")
+        e2fsck = self.e2fsck()
+        mib = 1 << 20
+        with tempfile.TemporaryDirectory() as d:
+            image = Path(d) / "default.img"
+            for mb in (64, 256, 900, 2048, 5120, 16384):
+                with image.open("wb") as f:
+                    f.truncate(mb * mib)
+                subprocess.run([mkfs, "-q", "-F", str(image)], check=True, capture_output=True, timeout=600)
+                with image.open("rb") as f:
+                    f.seek(1024 + 92)
+                    compat = int.from_bytes(f.read(4), "little")
+                self.assertTrue(compat & 0x10, (mb, hex(compat)))
+                self.clear_valid(image)
+                r = self.applet("fsck.ext2", str(image))
+                self.assertIn(r.returncode, (0, 1), (mb, r.stderr))
+                self.assertNotIn(b"unsupported", r.stderr, mb)
+                if e2fsck:
+                    e = subprocess.run([e2fsck, "-fn", str(image)], capture_output=True, text=True, timeout=600)
+                    self.assertEqual(e.returncode, 0, (mb, e.stdout, e.stderr))
+                r = self.applet("fsck.ext2", str(image))
+                self.assertEqual((r.returncode, r.stderr), (0, b"fsck.ext2: clean\n"), mb)
+                image.unlink()
+            # a damaged resize tree: group 0's first reserved GDT block names the wrong copy
+            with image.open("wb") as f:
+                f.truncate(256 * mib)
+            subprocess.run([mkfs, "-q", "-F", str(image)], check=True, capture_output=True, timeout=600)
+            with image.open("r+b") as f:
+                f.seek(2 * 4096)
+                f.write((12345).to_bytes(4, "little"))
+            self.clear_valid(image)
+            r = self.applet("fsck.ext2", str(image))
+            self.assertEqual((r.returncode, r.stderr), (4, b"fsck.ext2: inconsistent resize inode\n"))
+
+    def test_mkfs_ext2_opens_with_o_excl(self):
+        """Opus 5.6 #3: mkfs.ext2 opens its device with O_EXCL, as fsck.ext2 does, so Linux refuses a mounted
+        block device (EBUSY); an image file still formats."""
+        with tempfile.TemporaryDirectory() as d:
+            image = Path(d) / "disk.img"
+            with image.open("wb") as f:
+                f.truncate(64 << 20)
+            r = self.applet("mkfs.ext2", str(image))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            strace = shutil.which("strace")
+            if not strace:
+                self.skipTest("strace shows the open flags")
+            t = subprocess.run([strace, "-e", "trace=open,openat", str(P2SH), "mkfs.ext2", str(image)],
+                               capture_output=True, text=True, timeout=120)
+            opens = [l for l in t.stderr.splitlines() if f'"{image}"' in l]
+            self.assertTrue(opens, t.stderr)
+            self.assertIn("O_EXCL", opens[0])
+            src = (HERE / "p2sh.c").read_text()
+            self.assertIn("fd = open(dev, O_RDWR | O_EXCL);", src)
+
+    def test_date_without_rtc0(self):
+        """Opus 5.6 #7: without /dev/rtc0 (a release kernel has no RTC driver) date reads CLOCK_REALTIME. A preload
+        makes every open of /dev/rtc0 fail with ENOENT."""
+        with tempfile.TemporaryDirectory() as d:
+            src, lib = Path(d) / "nortc.c", Path(d) / "nortc.so"
+            src.write_text("#define _GNU_SOURCE\n#include <dlfcn.h>\n#include <errno.h>\n#include <fcntl.h>\n"
+                           "#include <stdarg.h>\n#include <string.h>\n"
+                           "int open(const char *p, int f, ...) { static int (*r)(const char *, int, ...);\n"
+                           "  if (!strcmp(p, \"/dev/rtc0\")) { errno = ENOENT; return -1; }\n"
+                           "  if (!r) r = dlsym(RTLD_NEXT, \"open\");\n"
+                           "  va_list a; va_start(a, f); int m = va_arg(a, int); va_end(a); return r(p, f, m); }\n"
+                           "int __open_2(const char *p, int f) { static int (*r)(const char *, int);\n"
+                           "  if (!strcmp(p, \"/dev/rtc0\")) { errno = ENOENT; return -1; }\n"
+                           "  if (!r) r = dlsym(RTLD_NEXT, \"__open_2\"); return r(p, f); }\n")
+            subprocess.run(["gcc", "-shared", "-fPIC", "-O1", str(src), "-o", str(lib), "-ldl"], check=True)
+            env = dict(os.environ, LD_PRELOAD=str(lib))
+            before = int(time.time())
+            r = subprocess.run([str(P2SH), "date"], capture_output=True, env=env, timeout=10)
+            after = int(time.time())
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertTrue(before <= int(r.stdout.strip()) <= after + 1, (before, r.stdout, after))
+
+    def test_rmdir_builtin_removes_empty_directories(self):
+        """Opus 5.6 low: the shell's rmdir removes an empty directory and refuses a full one or a file."""
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "empty").mkdir()
+            (root / "full").mkdir()
+            (root / "full" / "f").write_text("x")
+            (root / "file").write_text("x")
+            r = subprocess.run([str(P2SH), "rmdir", "empty"], cwd=d, capture_output=True, timeout=10)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertFalse((root / "empty").exists())
+            for bad in ("full", "file", "missing"):
+                r = subprocess.run([str(P2SH), "rmdir", bad], cwd=d, capture_output=True, timeout=10)
+                self.assertNotEqual(r.returncode, 0, bad)
+            self.assertTrue((root / "full" / "f").exists())
+            self.assertTrue((root / "file").exists())
+            r = subprocess.run([str(P2SH), "rmdir"], cwd=d, capture_output=True, timeout=10)
+            self.assertNotEqual(r.returncode, 0)
+
+
 if __name__ == "__main__":
     unittest.main()

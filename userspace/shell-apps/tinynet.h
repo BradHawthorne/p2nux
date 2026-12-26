@@ -117,6 +117,8 @@ long p2_getpid(void);
 long p2_poll(struct p2_pollfd *fds, unsigned long n, int timeout_ms);
 long p2_socket(int family, int type, int protocol);
 long p2_bind(int fd, const void *addr, int len);
+long p2_connect(int fd, const void *addr, int len);
+long p2_getrandom(void *buf, unsigned long n);
 long p2_setsockopt(int fd, int level, int name, const void *value, int len);
 long p2_sendto(int fd, const void *buf, size_t n, int flags, const void *to, int tolen);
 long p2_sendmsg(int fd, const struct p2_msghdr *m, int flags);

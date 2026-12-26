@@ -6,6 +6,7 @@ are the board's; their runs are the board's tests."""
 from pathlib import Path
 import subprocess
 import tempfile
+import shutil
 import unittest
 
 HERE = Path(__file__).resolve().parents[1]
@@ -105,12 +106,16 @@ int main(void) {
   netup_ip(s, ip(203, 0, 113, 9)); T(!strcmp(s, "203.0.113.9"));
   m[241] = 1; dhcp_parse(m, n, 7, &l);
   T(resolv_text(r, sizeof r, &l) == 45 && !strcmp(r, "nameserver 192.0.2.1\nnameserver 198.51.100.8\n"));
-  sntp_build(q); T(q[0] == 0x23 && q[47] == 0);
+  { uint8_t nonce[8] = { 9, 8, 7, 6, 5, 4, 3, 2 };
+  sntp_build(q, nonce); T(q[0] == 0x23 && !memcmp(q + 40, nonce, 8));
   /* an answer: mode 4, stratum 2, transmit time 2026-10-20 00:00:00 UTC (Unix 1792454400) and a half second */
   memset(q, 0, 48); q[0] = 0x24; q[1] = 2; netup_put32(q + 40, 1792454400u + NTP_UNIX_DELTA); netup_put32(q + 44, 0x80000000u);
-  T(sntp_parse(q, 48, &sec, &usec) == 0 && sec == 1792454400u && usec == 500000);
-  q[1] = 0; T(sntp_parse(q, 48, &sec, &usec) == -1);         /* a kiss-of-death */
-  q[1] = 2; q[0] = 0x23; T(sntp_parse(q, 48, &sec, &usec) == -1);   /* a client's packet */
+  memcpy(q + 24, nonce, 8);
+  T(sntp_parse(q, 48, nonce, &sec, &usec) == 0 && sec == 1792454400u && usec == 500000);
+  q[24] ^= 1; T(sntp_parse(q, 48, nonce, &sec, &usec) == -1); q[24] ^= 1;   /* another request's originate timestamp */
+  q[1] = 0; T(sntp_parse(q, 48, nonce, &sec, &usec) == -1);         /* a kiss-of-death */
+  q[1] = 2; q[0] = 0x23; T(sntp_parse(q, 48, nonce, &sec, &usec) == -1);   /* a client's packet */
+  }
   /* renewal: a bound client's REQUEST carries its address in ciaddr, no flag, no requested address or server */
   n = dhcp_build_renew(m, sizeof m, 9, mac, ip(192, 0, 2, 50));
   T(n == DHCP_MIN && m[10] == 0 && m[12] == 192 && m[15] == 50 && m[242] == DHCP_REQUEST && m[243] == 55);
@@ -179,6 +184,7 @@ class DnsMessages(unittest.TestCase):
 #define T(c) do { if (!(c)) { printf("FAIL %d: %s\n", __LINE__, #c); bad++; } } while (0)
 int main(void) {
   int bad = 0; uint8_t q[300]; uint32_t a = 0; size_t n; char big[300];
+  uint8_t dq[300]; size_t dqn = dns_query(dq, sizeof dq, 0x1234, "www.example.org");
   static const uint8_t want[] = { 0x12, 0x34, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 3, 'o', 'n', 'e', 3, 'o', 'n', 'e',
                                   3, 'o', 'n', 'e', 3, 'o', 'n', 'e', 0, 0, 1, 0, 1 };
   n = dns_query(q, sizeof q, 0x1234, "one.one.one.one");
@@ -196,14 +202,14 @@ int main(void) {
                     0xc0, 12, 0, 5, 0, 1, 0, 0, 0, 60, 0, 2, 0xc0, 16,
                     0xc0, 16, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 192, 0, 2, 7 };
     uint8_t ip[4] = { 192, 0, 2, 7 }; uint32_t want_a; memcpy(&want_a, ip, 4);
-    T(dns_answer(r, sizeof r, 0x1234, &a) == 0 && a == want_a);
-    T(dns_answer(r, sizeof r, 0x1235, &a) == -1);                                      /* another question's */
-    T(dns_answer(r, sizeof r - 1, 0x1234, &a) == -1);                                  /* cut short */
-    r[2] = 0x01; T(dns_answer(r, sizeof r, 0x1234, &a) == -1); r[2] = 0x81;            /* a query, not an answer */
-    r[3] = 0x83; T(dns_answer(r, sizeof r, 0x1234, &a) == -2);                         /* no such name */
-    r[3] = 0x82; T(dns_answer(r, sizeof r, 0x1234, &a) == -1); r[3] = 0x80;            /* the server failed */
-    r[7] = 1; T(dns_answer(r, sizeof r, 0x1234, &a) == -1); r[7] = 2;                  /* the CNAME alone */
-    r[12] = 0x40; T(dns_answer(r, sizeof r, 0x1234, &a) == -1); }                      /* not a label */
+    T(dns_answer(r, sizeof r, 0x1234, dq, dqn, &a) == 0 && a == want_a);
+    T(dns_answer(r, sizeof r, 0x1235, dq, dqn, &a) == -1);                                      /* another question's */
+    T(dns_answer(r, sizeof r - 1, 0x1234, dq, dqn, &a) == -1);                                  /* cut short */
+    r[2] = 0x01; T(dns_answer(r, sizeof r, 0x1234, dq, dqn, &a) == -1); r[2] = 0x81;            /* a query, not an answer */
+    r[3] = 0x83; T(dns_answer(r, sizeof r, 0x1234, dq, dqn, &a) == -2);                         /* no such name */
+    r[3] = 0x82; T(dns_answer(r, sizeof r, 0x1234, dq, dqn, &a) == -1); r[3] = 0x80;            /* the server failed */
+    r[7] = 1; T(dns_answer(r, sizeof r, 0x1234, dq, dqn, &a) == -1); r[7] = 2;                  /* the CNAME alone */
+    r[12] = 0x40; T(dns_answer(r, sizeof r, 0x1234, dq, dqn, &a) == -1); }                      /* not a label */
   { const char *t = "# netup\nsearch lan\nnameserver 192.0.2.1\nnameserver 198.51.100.8\n";
     uint8_t ip[4] = { 192, 0, 2, 1 }; uint32_t w; memcpy(&w, ip, 4);
     T(dns_resolv_server(t, strlen(t), &a) == 0 && a == w); }
@@ -212,6 +218,14 @@ int main(void) {
   T(dns_resolv_server("", 0, &a) == -1 && dns_resolv_server("nameserver 192.0.2\n", 19, &a) == -1);
   T(dns_resolv_server("nameserver 300.0.2.1\n", 21, &a) == -1);
   T(dns_resolv_server("nameservers 192.0.2.1\n", 22, &a) == -1);
+  { uint8_t r[] = { 0x12, 0x34, 0x81, 0x80, 0, 1, 0, 1, 0, 0, 0, 0,
+                    3, 'w', 'w', 'w', 7, 'e', 'x', 'a', 'm', 'p', 'l', 'e', 3, 'o', 'r', 'g', 0, 0, 1, 0, 1,
+                    0xc0, 12, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 192, 0, 2, 7 };
+    T(dns_answer(r, sizeof r, 0x1234, dq, dqn, &a) == 0);
+    r[14] = 'x'; T(dns_answer(r, sizeof r, 0x1234, dq, dqn, &a) == -1); r[14] = 'w';   /* another name's answer */
+    r[13] = 'W'; T(dns_answer(r, sizeof r, 0x1234, dq, dqn, &a) == 0); r[13] = 'w';    /* ASCII case aside */
+    r[5] = 2; T(dns_answer(r, sizeof r, 0x1234, dq, dqn, &a) == -1); r[5] = 1;         /* two questions */
+    r[3] = 0x83; r[14] = 'x'; T(dns_answer(r, sizeof r, 0x1234, dq, dqn, &a) == -1); } /* NXDOMAIN for another name */
   printf("dns_msg: %s\n", bad ? "FAIL" : "PASS");
   return bad != 0;
 }
@@ -266,3 +280,258 @@ int main(void) {
 
 if __name__ == "__main__":
     unittest.main()
+
+
+NTP_E2E = r'''
+import socket, struct, subprocess, sys, os, threading, time
+mode = sys.argv[1]  # honest | forged | originate
+NETUP = sys.argv[2]
+def ip4(s): return socket.inet_aton(s)
+dhcp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+dhcp.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+dhcp.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+dhcp.bind(("0.0.0.0", 67))
+log = []
+def serve_dhcp():
+    while True:
+        d, a = dhcp.recvfrom(2048)
+        xid = d[4:8]
+        opts = d[240:]
+        typ = None
+        i = 0
+        while i < len(opts) and opts[i] != 255:
+            if opts[i] == 0: i += 1; continue
+            if opts[i] == 53: typ = opts[i+2]
+            i += 2 + opts[i+1]
+        mt = {1: 2, 3: 5}.get(typ)
+        if mt is None: continue
+        r = bytearray(240)
+        r[0] = 2; r[1] = 1; r[2] = 6
+        r[4:8] = xid
+        r[10:12] = d[10:12]
+        r[16:20] = ip4("127.0.0.2")
+        r[20:24] = ip4("127.0.0.1")
+        r[28:34] = d[28:34]
+        r[236:240] = b"\x63\x82\x53\x63"
+        o = bytes([53,1,mt, 54,4]) + ip4("127.0.0.1") + bytes([1,4,255,0,0,0]) + bytes([3,4]) + ip4("127.0.0.1") + bytes([51,4]) + struct.pack(">I", 3600) + bytes([42,4]) + ip4("127.0.0.1") + b"\xff"
+        dhcp.sendto(bytes(r) + o, ("127.255.255.255", 68))
+        log.append(mt)
+threading.Thread(target=serve_dhcp, daemon=True).start()
+ntp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+ntp.bind(("127.0.0.1", 123))
+forger = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+forger.bind(("127.0.0.1", 1123))
+seen = []
+def serve_ntp():
+    ntp.settimeout(20)
+    try:
+        q, a = ntp.recvfrom(256)
+    except socket.timeout:
+        return
+    seen.append((q, a))
+    rep = bytearray(48)
+    rep[0] = 0x24; rep[1] = 2
+    rep[24:32] = q[40:48]
+    now = int(time.time()) + 2208988800
+    rep[40:44] = struct.pack(">I", now)
+    if mode == "honest":
+        ntp.sendto(bytes(rep), a)
+    elif mode == "originate":
+        bad = bytearray(rep); bad[24] ^= 0xff
+        ntp.sendto(bytes(bad), a)
+        time.sleep(0.3)
+        ntp.sendto(bytes(rep), a)   # the true answer follows; netup should skip the bad one and take this
+    elif mode == "forged":
+        forger.sendto(bytes(rep), a)
+        time.sleep(0.3)
+        ntp.sendto(bytes(rep), a)
+    elif mode == "forged_only":
+        forger.sendto(bytes(rep), a)
+threading.Thread(target=serve_ntp, daemon=True).start()
+os.makedirs("/tmp/run", exist_ok=True)
+p = subprocess.run([NETUP, "lo", "/tmp/pn133-scratch/resolv.e2e"], capture_output=True, timeout=40)
+print(mode, "rc", p.returncode, " ".join(w for w in p.stdout.decode().split() if w.startswith(("ntp=", "ip="))), f"queries={len(seen)}", "nonce=" + (seen[0][0][40:48].hex() if seen else ""))
+'''
+
+
+# netup and the resolver are built for the board: Arm EABI system calls (tinynet_sys.c, tinyio_sys.c) and no C library.
+# On the host they link these instead, the same calls through the host's libc, so netup can run in a namespace.
+HOST_SYS = r"""
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <stdio.h>
+#include <stdio.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <errno.h>
+#include <sys/stat.h>
+#include <fcntl.h>
+#include <poll.h>
+#include <signal.h>
+#include <sys/ioctl.h>
+#include <sys/random.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <sys/syscall.h>
+#include <time.h>
+#include <unistd.h>
+#include "tinynet.h"
+static long ret(long r) { return r < 0 ? -errno : r; }
+long p2_open_mode(const char *path, int flags, unsigned mode) { return ret(open(path, flags, mode)); }
+long p2_rename(const char *from, const char *to) { return ret(rename(from, to)); }
+long p2_getpid(void) { return getpid(); }
+long p2_poll(struct p2_pollfd *fds, unsigned long n, int timeout_ms) { return ret(poll((struct pollfd *)fds, n, timeout_ms)); }
+long p2_socket(int family, int type, int protocol) { return ret(socket(family, type, protocol)); }
+long p2_bind(int fd, const void *addr, int len) { return ret(bind(fd, addr, len)); }
+long p2_connect(int fd, const void *addr, int len) { return ret(connect(fd, addr, len)); }
+long p2_getrandom(void *buf, unsigned long n) { return ret(getrandom(buf, n, 0)); }
+long p2_setsockopt(int fd, int level, int name, const void *value, int len) { return ret(setsockopt(fd, level, name, value, len)); }
+long p2_sendto(int fd, const void *buf, size_t n, int flags, const void *to, int tolen) { return ret(sendto(fd, buf, n, flags, to, tolen)); }
+long p2_recv(int fd, void *buf, size_t n) { return ret(recv(fd, buf, n, 0)); }
+/* the board is 32-bit: its CMSG_SPACE rounds to 4 bytes, the host's 64-bit one to 8, so a control message sized
+ * by the board's layout can carry a cmsg_len past CMSG_LEN of its data, which the kernel refuses (EINVAL) */
+long p2_sendmsg(int fd, const struct p2_msghdr *m, int flags)
+{
+    struct msghdr h = *(const struct msghdr *)m;
+    union { struct cmsghdr c; char b[128]; } ctl;
+
+    if (h.msg_control && h.msg_controllen <= sizeof ctl.b) {
+        struct cmsghdr *c;
+        memcpy(ctl.b, h.msg_control, h.msg_controllen);
+        h.msg_control = ctl.b;
+        for (c = CMSG_FIRSTHDR(&h); c; c = CMSG_NXTHDR(&h, c))
+            if (c->cmsg_level == IPPROTO_IP && c->cmsg_type == IP_PKTINFO)
+                c->cmsg_len = CMSG_LEN(sizeof(struct in_pktinfo));
+    }
+    return ret(sendmsg(fd, &h, flags));
+}
+long p2_fstat(int fd, struct p2_stat *st) { return ret(fstat(fd, (struct stat *)st)); }
+long p2_ioctl(int fd, unsigned long req, void *arg) { return ret(ioctl(fd, req, arg)); }
+long p2_write(int fd, const void *buf, unsigned long n) { return ret(write(fd, buf, n)); }
+long p2_read(int fd, void *buf, unsigned long n) { return ret(read(fd, buf, n)); }
+long p2_open(const char *path, int flags) { return ret(open(path, flags)); }
+long p2_close(int fd) { return ret(close(fd)); }
+long p2_nanosleep(const struct p2_timespec *t) { struct timespec ts = { .tv_sec = t->sec, .tv_nsec = t->nsec }; return ret(nanosleep(&ts, 0)); }
+long p2_kill(long pid, int sig) { return ret(kill((pid_t)pid, sig)); }
+void p2_exit(int code) { _exit(code); }
+long p2_signal(int sig, void (*handler)(int)) { return ret(signal(sig, handler) == SIG_ERR ? -1 : 0); }
+long p2_clock_gettime(int clock, struct p2_timespec *t)
+{
+    struct timespec ts;
+    long r = ret(clock_gettime(clock, &ts));
+    t->sec = ts.tv_sec; t->nsec = ts.tv_nsec;
+    return r;
+}
+long p2_clock_settime(int clock, const struct p2_timespec *t)
+{
+    struct timespec ts = { .tv_sec = t->sec, .tv_nsec = t->nsec };
+    return ret(clock_settime(clock, &ts));
+}
+"""
+
+
+def build_netup_host(exe):
+    d = Path(exe).parent
+    (d / "host_sys.c").write_text(HOST_SYS)
+    src = [HERE / f for f in ("netup.c", "resolve.c", "tinynet.c", "tinymem.c", "tinyio.c")]
+    subprocess.run(["gcc", "-O1", "-g", "-Wall", "-Wextra", "-Wno-unused-result", "-I", str(HERE),
+                    *[str(s) for s in src], str(d / "host_sys.c"), "-o", str(exe)], check=True)
+
+
+class AuditNetwork(unittest.TestCase):
+    def test_netup_ntp_rejects_forged_sender_and_wrong_originate(self):
+        """Opus 5.6 #8: in a user and network namespace with a mock DHCP server on the loopback, netup's SNTP query
+        carries a nonce, and netup sets the clock only from the server it asked (port 123) and only from a reply whose
+        originate timestamp is that nonce. Skipped where user namespaces are unavailable."""
+        if not shutil.which("unshare") or not shutil.which("ip"):
+            self.skipTest("unshare and ip make the namespace")
+        probe = subprocess.run(["unshare", "-Urn", "true"], capture_output=True)
+        if probe.returncode:
+            self.skipTest("unprivileged user namespaces are unavailable")
+        with tempfile.TemporaryDirectory() as d:
+            exe = Path(d) / "netup"
+            build_netup_host(exe)
+            script = Path(d) / "e2e.py"
+            script.write_text(NTP_E2E)
+            want = {"honest": "ntp=127.0.0.1", "originate": "ntp=127.0.0.1", "forged": "ntp=127.0.0.1",
+                    "forged_only": "ntp=none"}
+            for mode, ntp in want.items():
+                r = subprocess.run(["unshare", "-Urn", "sh", "-c", 'ip link set lo up && exec python3 "$0" "$1" "$2"',
+                                    str(script), mode, str(exe)], capture_output=True, text=True, timeout=90)
+                self.assertEqual(r.returncode, 0, (mode, r.stdout, r.stderr))
+                words = r.stdout.split()
+                self.assertTrue(any(w == ntp or w == ntp + "!" for w in words), (mode, r.stdout))
+                self.assertIn("queries=1", words, (mode, r.stdout))
+                self.assertNotIn("nonce=0000000000000000", words, (mode, r.stdout))
+
+    def test_resolver_rejects_forged_sender_and_other_question(self):
+        """Opus 5.6 #8: the stub resolver (resolve.c, used by ping and netup) takes a reply only from the server and
+        port it asked, and only when the reply repeats the question it asked (ASCII case aside). The fake nameserver
+        runs inside a user, mount and network namespace, where port 53 can be bound and /etc/resolv.conf replaced."""
+        import shutil
+        if not shutil.which("unshare") or not shutil.which("ip") or not shutil.which("mount"):
+            self.skipTest("unshare, ip and mount make the namespace")
+        if subprocess.run(["unshare", "-Urmn", "true"], capture_output=True).returncode:
+            self.skipTest("unprivileged user namespaces are unavailable")
+        with tempfile.TemporaryDirectory() as d:
+            exe = Path(d) / "resolve"
+            (Path(d) / "host_sys.c").write_text(HOST_SYS)
+            (Path(d) / "main.c").write_text(
+                '#include <stdio.h>\n#include "resolve.h"\n'
+                'int main(int argc, char **argv) { uint32_t a = 0; const char *why = "";\n'
+                '  int r = p2_resolve(argv[1], &a, &why); const unsigned char *b = (const unsigned char *)&a;\n'
+                '  printf("r=%d %u.%u.%u.%u %s\\n", r, b[0], b[1], b[2], b[3], why); return r != 0; }\n')
+            subprocess.run(["gcc", "-O1", "-Wall", "-I", str(HERE), str(Path(d) / "main.c"), str(HERE / "resolve.c"),
+                            str(HERE / "tinynet.c"), str(HERE / "tinymem.c"), str(HERE / "tinyio.c"),
+                            str(Path(d) / "host_sys.c"), "-o", str(exe)], check=True)
+            (Path(d) / "resolv.conf").write_text("nameserver 127.0.0.1\n")
+            script = Path(d) / "dns_e2e.py"
+            script.write_text(DNS_E2E)
+            for mode, ok in (("honest", True), ("qname", False), ("forged", False)):
+                r = subprocess.run(["unshare", "-Urmn", "sh", "-c",
+                                    'ip link set lo up && mount --bind "$0" /etc/resolv.conf && '
+                                    'exec python3 "$1" "$2" "$3"',
+                                    str(Path(d) / "resolv.conf"), str(script), mode, str(exe)],
+                                   capture_output=True, text=True, timeout=60)
+                if "mount" in r.stderr and not r.stdout:
+                    self.skipTest("cannot bind the resolver file: " + r.stderr.strip())
+                self.assertEqual(r.returncode, 0, (mode, r.stdout, r.stderr))
+                if ok:
+                    self.assertIn("6.6.6.6", r.stdout, mode)
+                else:
+                    self.assertNotIn("6.6.6.6", r.stdout, (mode, r.stdout))
+                    self.assertIn("timeout", r.stdout, (mode, r.stdout))
+
+
+DNS_E2E = r"""
+import socket, struct, subprocess, sys, threading, time
+mode, exe = sys.argv[1], sys.argv[2]
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+s.bind(("127.0.0.1", 53))
+s.settimeout(6)
+forger = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+forger.bind(("127.0.0.1", 5353))
+
+def answer(d, name):
+    q = b"".join(bytes([len(x)]) + x.encode() for x in name.split(".")) + b"\0" + d[-4:]   # the name, type, class
+    a = b"\xc0\x0c" + struct.pack(">HHIH", 1, 1, 300, 4) + b"\x06\x06\x06\x06"
+    return d[:2] + struct.pack(">HHHHH", 0x8180, 1, 1, 0, 0) + q + a
+
+def serve():
+    end = time.time() + 6
+    while time.time() < end:
+        try:
+            d, a = s.recvfrom(2048)
+        except socket.timeout:
+            return
+        if mode == "honest":
+            s.sendto(answer(d, "example.com"), a)
+        elif mode == "qname":
+            s.sendto(answer(d, "example.org"), a)
+        else:
+            forger.sendto(answer(d, "example.com"), a)
+threading.Thread(target=serve, daemon=True).start()
+p = subprocess.run([exe, "EXAMPLE.com"], capture_output=True, timeout=20)
+print(mode, p.stdout.decode().strip(), p.stderr.decode().strip())
+"""

@@ -13,6 +13,7 @@ pico_sdk_init()
 
 option(P2NUX_FAULT_CAPTURE "Report a diagnostic kernel fault after watchdog reset" OFF)
 option(P2NUX_WATCHDOG_BOOTSEL "Dev: a kernel watchdog timeout reboots into USB BOOTSEL" OFF)
+option(P2NUX_USB_RESET "A USB host may reboot the board into BOOTSEL (1200-baud touch, vendor interface)" ON)
 option(P2NUX_BOOT_SEED_FAIL_TEST "Test only: skip the TRNG as if it failed, so Linux gets no rng-seed" OFF)
 option(P2NUX_BOOT_SEED_DTB_FAIL_TEST "Test only: a public synthetic seed, corrupted in PSRAM so the DTB check fails" OFF)
 add_executable(p2nux_m0_stub
@@ -55,6 +56,13 @@ if(P2NUX_BOOT_SEED_DTB_FAIL_TEST)
 endif()
 
 pico_enable_stdio_usb(p2nux_m0_stub 1)
+# Production keeps the USB console's BOOTSEL resets out, as SECURITY.md says of production images; lab and dev keep
+# the debugger path. The SDK reads these when pico_stdio_usb compiles.
+if(NOT P2NUX_USB_RESET)
+  target_compile_definitions(p2nux_m0_stub PRIVATE
+    PICO_STDIO_USB_ENABLE_RESET_VIA_BAUD_RATE=0
+    PICO_STDIO_USB_ENABLE_RESET_VIA_VENDOR_INTERFACE=0)
+endif()
 pico_enable_stdio_uart(p2nux_m0_stub 0)
 pico_add_extra_outputs(p2nux_m0_stub)
 # Reproducible builds: pin the SDK binary-info build date (it defaults to __DATE__).

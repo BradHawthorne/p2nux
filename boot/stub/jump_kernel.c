@@ -3,7 +3,7 @@
 /**
  * Bootwrapper-shaped jump: r0=0, r1=-1, r2=DTB, pc=Image|1.
  *
- * S5 handoff: dump VTOR/MSP/PRIMASK/FAULTMASK on UART0 + CDC *before*
+ * Kernel handoff: dump VTOR/MSP/PRIMASK/FAULTMASK on UART0 + CDC *before*
  * quiesce/branch so silence after jump is debuggable.
  */
 #include "jump_kernel.h"

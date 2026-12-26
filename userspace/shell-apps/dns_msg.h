@@ -77,22 +77,57 @@ static inline size_t dns_skip_name(const uint8_t *p, size_t n, size_t off)
 	return 0;
 }
 
+/* the question at offset 12 of reply p repeats the question of query q (qn bytes): the same name, ASCII case
+ * aside, written out without compression, and the same type and class. 1 when it does. */
+static inline int dns_question_matches(const uint8_t *p, size_t n, const uint8_t *q, size_t qn)
+{
+	size_t at = DNS_HDR;
+
+	if (qn < DNS_HDR + 1 + 4 || n < qn)
+		return 0;
+	while (at < qn - 4) {
+		unsigned c = q[at], k;
+
+		if (p[at] != c)			/* label length, or the terminating zero */
+			return 0;
+		for (k = 1; k <= c && c; k++) {
+			unsigned a = p[at + k], b = q[at + k];
+
+			if (a >= 'A' && a <= 'Z')
+				a += 'a' - 'A';
+			if (b >= 'A' && b <= 'Z')
+				b += 'a' - 'A';
+			if (a != b)
+				return 0;
+		}
+		at += c + 1;
+		if (!c)
+			break;
+	}
+	if (at != qn - 4)
+		return 0;
+	return p[at] == q[at] && p[at + 1] == q[at + 1] && p[at + 2] == q[at + 2] && p[at + 3] == q[at + 3];
+}
+
 /*
- * The answer to id: 0 and the first IPv4 address in *addr (network order), -2 when the name does not exist, -1 for
- * anything else (another id, not a response, a server's error, a broken message, or no address in it)
+ * The answer to query q (qn bytes) with id: 0 and the first IPv4 address in *addr (network order), -2 when the name
+ * does not exist, -1 for anything else (another id, not a response, a server's error, a broken message, an answer to
+ * another question, or no address in it)
  */
-static inline int dns_answer(const uint8_t *p, size_t n, uint16_t id, uint32_t *addr)
+static inline int dns_answer(const uint8_t *p, size_t n, uint16_t id, const uint8_t *q, size_t qn, uint32_t *addr)
 {
 	size_t off = DNS_HDR;
 	unsigned qd, an, i;
 
 	if (n < DNS_HDR || (p[0] << 8 | p[1]) != id || !(p[2] & 0x80) || (p[2] & 0x78))
 		return -1;
+	qd = (unsigned)(p[4] << 8 | p[5]);
+	if (qd != 1 || !dns_question_matches(p, n, q, qn))
+		return -1;
 	if ((p[3] & 15) == DNS_NXDOMAIN)
 		return -2;
 	if (p[3] & 15)
 		return -1;
-	qd = (unsigned)(p[4] << 8 | p[5]);
 	an = (unsigned)(p[6] << 8 | p[7]);
 	for (i = 0; i < qd; i++) {
 		off = dns_skip_name(p, n, off);

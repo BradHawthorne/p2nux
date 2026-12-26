@@ -115,7 +115,16 @@ static void print_event(const uint8_t *e, size_t n, uint64_t ms)
 		kv(&l, " rssi=", (int8_t)e[8]);
 		kv(&l, " auth=", e[9]);
 		p2_l_s(&l, " ssid=");
-		p2_l_mem(&l, e + 11, e[10]);
+		/* an SSID is whatever a nearby access point broadcasts: control bytes (below 0x20, and 0x7f) print as '?',
+		 * so it cannot send escape sequences to the terminal */
+		{
+			char ssid[32];
+			unsigned k, len = e[10] < sizeof(ssid) ? e[10] : sizeof(ssid);
+
+			for (k = 0; k < len; k++)
+				ssid[k] = (e[11 + k] < 0x20 || e[11 + k] == 0x7f) ? '?' : (char)e[11 + k];
+			p2_l_mem(&l, ssid, len);
+		}
 	} else if (n >= 3 && e[0] == WIFI_EV_SCAN_DONE) {
 		kv(&l, "wifi scan: count=", e[1] | e[2] << 8);
 	} else {

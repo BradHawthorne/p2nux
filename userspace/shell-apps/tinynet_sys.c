@@ -26,6 +26,8 @@ long p2_poll(struct p2_pollfd *fds, unsigned long n, int timeout_ms) { return sy
 long p2_fstat(int fd, struct p2_stat *st) { return sys(197, fd, st, 0); }
 long p2_socket(int family, int type, int protocol) { return sys(281, family, type, protocol); }
 long p2_bind(int fd, const void *addr, int len) { return sys(282, fd, addr, len); }
+long p2_connect(int fd, const void *addr, int len) { return sys(283, fd, addr, len); }
+long p2_getrandom(void *buf, unsigned long n) { return sys(384, buf, n, 0); }   /* flags 0: wait only for the CRNG's init */
 long p2_sendmsg(int fd, const struct p2_msghdr *m, int flags) { return sys(296, fd, m, flags); }
 long p2_clock_gettime(int clock, struct p2_timespec *t) { return sys(403, clock, t, 0); }
 long p2_clock_settime(int clock, const struct p2_timespec *t) { return sys(404, clock, t, 0); }

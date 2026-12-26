@@ -17,12 +17,13 @@ Exit status 1 when any suite fails, 2 when a name given selects no suite. A Pyth
 (tools/tests/test_<unit>.py for a tool, <directory>/tests/test_<unit>.py for a userspace directory).
 """
 import argparse
+import json
 import os
-import re
 from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # tools/, so `python3 -I` finds bench too
@@ -43,6 +44,7 @@ SUITES = [
     ("userspace/fdpic", py("-m", "unittest", "discover", "-s", "userspace/fdpic/tests"), ("posix", "cross")),
     ("userspace/fruitjam", py("-m", "unittest", "discover", "-s", "userspace/fruitjam/tests"), ("posix", "gcc")),
     ("userspace/shell-apps", py("-m", "unittest", "discover", "-s", "userspace/shell-apps/tests"), ("posix", "gcc")),
+    ("firmware/c6-nic", py("firmware/c6-nic/tests/run.py"), ("posix", "gcc")),
 ]
 
 
@@ -58,19 +60,47 @@ def unmet(needs):
     return None
 
 
+def unittest_suite(command):
+    """whether a suite's command runs Python tests that unittest may count"""
+    return len(command) > 4 and command[0] == PY and command[2] == "-m" and command[3:5] == ["unittest", "discover"]
+
+
+def read_counts(path):
+    """the summary tools/unittest-counts.py wrote, or None when the suite did not run under unittest"""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if data.get("unittest") else None
+
+
 def run_suite(name, command, verbose=False):
-    """(PASS or FAIL, seconds, the output's tail, what unittest said it ran and skipped)"""
+    """(PASS or FAIL, seconds, the output's tail, what unittest counted it ran and skipped)
+
+    A unittest suite runs under tools/unittest-counts.py, which records what unittest.TestResult counted: tests run,
+    failures, errors and every skip, whatever the printed output looks like (a skip whose reason is printed on the
+    next line, after a docstring, was missed by reading the output)."""
+    command = [*command, "-v"] if command[-3:-1] == ["discover", "-s"] else list(command)
+    summary = None
+    if unittest_suite(command):
+        fd, summary = tempfile.mkstemp(prefix="test-all-", suffix=".json")
+        os.close(fd)
+        os.unlink(summary)
+        command = [command[0], command[1], str(REPO / "tools" / "unittest-counts.py"), summary, *command[2:]]
     t0 = time.monotonic()
-    r = subprocess.run([*command, "-v"] if command[-3:-1] == ["discover", "-s"] else command, cwd=REPO,
-                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+    try:
+        r = subprocess.run(command, cwd=REPO, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                           errors="replace")
+        data = read_counts(summary) if summary else None
+    finally:
+        if summary and os.path.exists(summary):
+            os.unlink(summary)
     out = r.stdout or ""
     if verbose:
         print(out, end="", flush=True)
     tail = "" if verbose else "\n".join(out.splitlines()[-40:])
-    ran = re.search(r"^Ran (\d+) tests?", out, re.M)
-    skips = re.findall(r"^(\S+) \(([^)]*)\)[^\n]*\.\.\. skipped '?(.*?)'?$", out, re.M)
-    counts = f"{ran.group(1)} tests, {len(skips)} skipped" if ran else ""
-    reasons = [f"{test} ({where.rsplit('.', 2)[-2]}): {why}" for test, where, why in skips]
+    counts = f"{data['ran']} tests, {len(data['skipped'])} skipped" if data else ""
+    reasons = [f"{test}: {why}" for test, why in (data or {}).get("skipped", [])]
     return ("PASS" if r.returncode == 0 else "FAIL"), round(time.monotonic() - t0, 1), tail, (counts, reasons)
 
 

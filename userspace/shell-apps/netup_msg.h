@@ -177,20 +177,25 @@ static inline int dhcp_parse(const uint8_t *p, size_t n, uint32_t xid, struct dh
 	return l->type ? 0 : -1;
 }
 
-/* SNTP's request: 48 bytes, LI 0, version 4, mode 3 (client) */
-static inline void sntp_build(uint8_t out[48])
+/* SNTP's request: 48 bytes, LI 0, version 4, mode 3 (client), and nonce (8 bytes) as its transmit timestamp,
+ * which the server copies into the reply's originate timestamp */
+static inline void sntp_build(uint8_t out[48], const uint8_t nonce[8])
 {
 	memset(out, 0, 48);
 	out[0] = (4 << 3) | 3;
+	memcpy(out + 40, nonce, 8);
 }
 
 /* the server's transmit time as Unix seconds and microseconds: 0, or -1 for no answer (not mode 4, stratum 0, a
- * kiss-of-death, or a zero time) */
-static inline int sntp_parse(const uint8_t *p, size_t n, uint32_t *sec, uint32_t *usec)
+ * kiss-of-death, a zero time, or an originate timestamp other than the nonce sent, which is a reply to another
+ * request or a forgery) */
+static inline int sntp_parse(const uint8_t *p, size_t n, const uint8_t nonce[8], uint32_t *sec, uint32_t *usec)
 {
 	uint32_t s, f;
 
 	if (n < 48 || (p[0] & 7) != 4 || p[1] == 0 || p[1] > 15)
+		return -1;
+	if (memcmp(p + 24, nonce, 8))
 		return -1;
 	s = netup_get32(p + 40);
 	f = netup_get32(p + 44);
