@@ -11,6 +11,10 @@ ESP32-C6.
 The kernel runs in place (XIP) from flash, userland programs are FDPIC binaries built on p2nux's own startup and C
 library, and the release tracks kernel.org Linux release by release.
 
+![p2nux Linux 7.3.9 HDMI console on Fruit Jam](docs/media/boot.png)
+
+*Live HDMI capture of `ttyFJ0` booting Linux 7.3.9 on the Adafruit Fruit Jam.*
+
 | Spec | p2nux v0.1 |
 | --- | --- |
 | Board | Adafruit Fruit Jam (RP2350B, Cortex-M33, no MMU, 324 MHz) |

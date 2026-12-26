@@ -22,7 +22,7 @@ Publication, every file and every commit: no workstation home directory, no secr
 passphrase, an SSID, a bearer or access token, and the Wi-Fi tools' command-line forms of the last three: nmcli,
 wpa_passphrase, iwctl, an iwconfig ESSID), no network address (an IPv4 address, a MAC address), no email address but
 the project's identity (EMAILS) and the reserved example domains, no identifier shaped like a chip's unique ID or a
-USB serial, and no binary file. The identifier is 16 hex digits: alone, as the head of a longer run of hex digits
+USB serial, and no binary file, except a PNG screenshot under docs/media/ (docs/media/*.png) that begins with the PNG signature. The identifier is 16 hex digits: alone, as the head of a longer run of hex digits
 (inside a 32-digit run among them), or split into two 0x-prefixed words, eight colon- or dash-separated bytes, or two
 eight-digit halves joined by a dash. A run of hex digits passes only as a hash a pinned field carries, or the head of
 one: the kernel pin's and the datasheet pin's (any *.pin.json), an identity's `expect`, toolchain/build.sh's sums and
@@ -328,6 +328,16 @@ def published():
     return staged, history
 
 
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+MEDIA_PNG = re.compile(r"docs/media/[^/]+\.png\Z")
+
+
+def media_png(path, body):
+    """A screenshot under docs/media/ (docs/media/*.png) whose bytes begin with the PNG signature: the one binary
+    file the gate accepts. Any other binary file, and a docs/media/*.png without that signature, is still rejected."""
+    return bool(MEDIA_PNG.fullmatch(path)) and body.startswith(PNG_SIGNATURE)
+
+
 def commits():
     return git("rev-list", "--all").decode().split()
 
@@ -398,6 +408,8 @@ def main(argv=None):
     problems, sources = commit_problems(ids, pinned), 0
     for path, where, body, as_staged in items:
         if b"\0" in body[:8192]:
+            if media_png(path, body):
+                continue
             problems.append(f"{where}: a binary file")
             continue
         text = body.decode("utf-8", errors="replace")
