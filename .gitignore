@@ -15,3 +15,5 @@ wpa_supplicant*.conf
 *.key
 id_rsa*
 id_ed25519*
+# checkpatch.pl's cached identifier list, written beside the tree when it runs.
+.checkpatch-camelcase.*

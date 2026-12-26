@@ -17,7 +17,7 @@ it), plus these checks on a layer-1 boot:
 | dump | from step 3 on, the stub's dump at the jump (below) shows the value |
 
 Step 3, 2026-11-21: the stub's pico-sdk build booted the `rp2350-faults` Image (`994a2f88`, Linux 7.3.5) on the
-Fruit Jam, with the lab bench's userland in the userland slot. The shell check passed (`/dev` and `/proc` in full,
+Fruit Jam, with the development userland in the userland slot. The shell check passed (`/dev` and `/proc` in full,
 the command line the DTS's, no warning, error or BUG in the log), and after SysRq-c the dev build's watchdog path
 reached BOOTSEL in 28 s. The timer, console and dump checks were not run. The build, pico-sdk 2.1.1
 (`bddd20f928ce`, TinyUSB `86ad6e56c170`) with the Arm GNU Toolchain 14.2.Rel1, gives the same bytes from two build
@@ -41,7 +41,7 @@ its ACM port through termios, reads the host's kernel log with `journalctl -k` (
 in group adm or systemd-journal), and loads first light with picotool. The user needs read and write access to the
 board's USB devices (2e8a:000f in BOOTSEL, 2e8a:0009 first light), as a udev rule gives it, and ModemManager kept off
 their ACM ports, which it would probe. picotool is `$PICOTOOL`, else
-`$P2NUX_BUILD/sdk/picotool-install/picotool/picotool`. The bench's is picotool 2.1.1 (`de8ae5ac334e`) built
+`$P2NUX_BUILD/sdk/picotool-install/picotool/picotool`. The version used for these checks is picotool 2.1.1 (`de8ae5ac334e`) built
 against pico-sdk 2.1.1 (`bddd20f928ce`), with cmake and libusb-1.0-0-dev on the host; these lines are read back from
 its checkouts and CMake cache, not replayed on a clean host:
 

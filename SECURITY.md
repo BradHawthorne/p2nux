@@ -1,5 +1,11 @@
 # Security policy
 
+## Supported versions
+
+| Version | Supported |
+| --- | --- |
+| v0.1 | Yes |
+
 p2nux v0.1 is the first release. The kernel has two builds ([docs/kernel.md](docs/kernel.md)): production, the
 only kind released, and development (`CONFIG_FRUITJAM_DEV`), open and instrumented for a developer's bench and never
 released.

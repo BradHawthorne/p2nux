@@ -29,7 +29,7 @@ layers until a pinned release has it, here until the rebase onto 7.4, where the 
 `CONFIG_MMU` block (series.json records both fixes and when each is dropped). Layer 0, mainline as released, does
 not link on 7.3.9, so `mainline-mps2` is unsupported on this pin. Every other identity's 7.3.9 Image is in its
 identity file. The whole series' Image on 7.3.5, `rp2350-faults` `994a2f88`, booted the board on 2026-11-21 with
-the lab bench's boot stub and userland: `/dev` and `/proc` listed in full twice, and the boot log has no warning,
+the development boot stub and userland: `/dev` and `/proc` listed in full twice, and the boot log has no warning,
 error or BUG.
 
 On 2026-11-22 layer 02 became the four-patch series for linux-mm, as revised after two adversarial reviews: a range
@@ -261,7 +261,7 @@ it, by any user, deadlocks the memory map: every later mmap, munmap and exit han
 07 is his diff, unchanged; [series.json](../kernel/layers/series.json) names the message and its sha256.
 
 On the Fruit Jam, 2026-11-21, a test program's child mapped `/proc/maps` privately, then the parent tried an
-anonymous mmap. On the lab bench's kernel, which lacks the fix, the child blocked, the parent's mmap hung behind it,
+anonymous mmap. On the earlier development kernel, which lacks the fix, the child blocked, the parent's mmap hung behind it,
 and the shell stopped answering. On `rp2350-faults` `994a2f88` the child's mmap failed with ENODEV, the parent's
 succeeded, and the shell ran on.
 
@@ -294,7 +294,7 @@ the card's native four-bit bus itself and offers the card as a block device, `/d
   outside the engine's lease.
 
 What the boot loader leaves, the driver no longer assumes. The board's earlier development driver relied on the
-lab bench's boot stub having released PIO1, the DMA and the GPIO banks from reset, set PIO1's GPIO window to
+earlier development boot stub having released PIO1, the DMA and the GPIO banks from reset, set PIO1's GPIO window to
 GPIO16-47 and left PIO1's state machine 0 running. This repository's boot stub releases only TIMER0, the PLLs and
 PIO1. `fj_hw_acquire()` now releases DMA, IO_BANK0, PADS_BANK0 and PIO1 from reset through the RESETS clear alias
 (never into reset: another state machine of PIO1 may be running), waits up to 1 ms for RESET_DONE, sets the GPIO
@@ -371,15 +371,15 @@ frames across. 09 makes those frames `wlan0`, under Linux's own stack, and passe
   carrier is set from the C6's link byte when the link opens, then from its link events. `/dev/c6ctl` carries one
   command a `write()` and one reply or event a `read()`, untouched, and writers are serialized.
 
-What the lab driver it comes from relied on, this one does not. The development tree's driver was started by hand
+What the development driver it comes from relied on, this one does not. The development driver was started by hand
 under the C6's maintenance claim, and found PIO2 and the DMA already out of reset (the audio and USB host drivers
 did that). `fj_c6_acquire()` releases PIO2, the DMA, IO_BANK0 and PADS_BANK0 from reset itself (never into
 reset), sets PIO2's GPIO window to 16 unless a running state machine uses the other, and refuses state machine 2
-and DMA channels 14 and 15 when they are in use. The lab driver's `/proc/c6nic` controls (pause, polling modes,
+and DMA channels 14 and 15 when they are in use. The development driver's `/proc/c6nic` controls (pause, polling modes,
 per-turn logs, caps, throttles) are left out, and nothing here drives the C6's reset or boot pins.
 
 Measured on the board on 2026-11-21, with the boot stub (`b443191f`), this identity (`rp2350-wifi`, `3d35f7d3`),
-and a test userland: this repository's, with the development tree's `wifi`, `netup` and `ping` added (not
+and a test userland: this repository's, with the development userland's `wifi`, `netup` and `ping` added (not
 shipped: they link uClibc-ng). c6-nic `dcfdc180` was found 0.33 s into the boot, on the first look. A scan
 listed 6 networks; a WPA2 join came up in 75 ms; `netup` had a DHCP lease in 1.5 s, the resolver and the clock;
 20 of 20 pings to the router and 4 of 4 to one.one.one.one by name were answered; a leave and a second join came up in
@@ -402,13 +402,13 @@ pings in 10 minutes, all answered (the router 19 ms on average, one.one.one.one 
 5. **Description by device tree.** Open: the driver starts from an initcall on the Fruit Jam
    (`of_machine_is_compatible`), with no node of its own; the pins, PIO2, its state machine and program slots, the
    DMA channels and the link's 18 MHz are fixed in the source.
-6. **Instruments.** None: the lab driver's `/proc/c6nic` is left out. `wlan0`'s counters are the standard ones.
-7. **Profiles and lab code.** None: `FRUITJAM_C6` does not depend on `FRUITJAM_DEV`, and the lab driver's
+6. **Instruments.** None: the development driver's `/proc/c6nic` is left out. `wlan0`'s counters are the standard ones.
+7. **Profiles and lab code.** None: `FRUITJAM_C6` does not depend on `FRUITJAM_DEV`, and the development driver's
    maintenance claim, polling modes and turn log are left out.
 8. **Names.** Open: `wlan0` by name, before the stack could name it; `/dev/c6ctl` and `c6-nic` are the board's.
 9. **Licence and provenance.** Every file is GPL-2.0-only with the owner's copyright, and ip-check passes. The
-   engine and the network driver are cut down from the owner's own development driver for the C6 (reference tree,
-   GPL-2.0-only), and the contract is the owner's c6-nic contract; nothing in them comes from ESP-IDF or
+   engine and the network driver are cut down from the owner's own development driver for the C6
+   (GPL-2.0-only), and the contract is the owner's c6-nic contract; nothing in them comes from ESP-IDF or
    ESP-Hosted. The SPI-HD command bytes are the ESP32-C6's documented slave protocol.
 10. **Upstream style.** `checkpatch.pl --strict` of v7.3.5 (2026-11-21): the 09 patch has no errors, warnings or
     checks; the owned files (`-f`) have no errors, no warnings and 77 checks, 74 of them lines over 100 columns.

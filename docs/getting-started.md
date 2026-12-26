@@ -4,12 +4,11 @@ Download `p2nux-v0.1.uf2` from the
 [v0.1 release](https://github.com/BradHawthorne/p2nux/releases/download/v0.1/p2nux-v0.1.uf2), or build it from
 source ([release.md](release.md)).
 
-Expected checksum:
+Expected SHA-256:
+`663b3da713b91f90e68e5c68ca3eb9c3bc7aeb7b9f6b7bffaafc4df76f5a72f7`
 
-```sh
-sha256sum p2nux-v0.1.uf2
-# 663b3da713b91f90e68e5c68ca3eb9c3bc7aeb7b9f6b7bffaafc4df76f5a72f7  p2nux-v0.1.uf2
-```
+Check it on Linux with `sha256sum p2nux-v0.1.uf2`, on macOS with `shasum -a 256 p2nux-v0.1.uf2`, or in Windows
+PowerShell with `Get-FileHash p2nux-v0.1.uf2 -Algorithm SHA256` (PowerShell prints the hash in upper case).
 
 ## What you need
 
@@ -34,6 +33,24 @@ To check the flash against the file, put the board in BOOTSEL again and run `pic
 The console is the screen (`ttyFJ0`): press Enter on the USB keyboard to start a shell. The shell is root's, with no
 login ([../SECURITY.md](../SECURITY.md)). The release build has no USB serial console; the kernel's messages also go
 to the RP2350's UART0 (GPIO44 TX, GPIO45 RX, 3,000,000 baud) for anyone with a 3.3 V serial adapter.
+
+## Commands
+
+Every command in `/bin` is part of v0.1's userland ([userspace/README.md](../userspace/README.md)). Most are links to
+`/init`, which runs the command its name says; the shell apps and the network tools are separate programs.
+
+| Commands | What they do |
+| --- | --- |
+| `sh` | the shell, `p2sh`; its builtins are `cd`, `export`, `history`, `jobs`, `fg`, `bg`, `read` and `exit` |
+| `ls`, `cat`, `cp`, `mv`, `rm`, `ln`, `mkdir`, `touch`, `stat` | list, read, copy, move, remove and link files, make directories, and show a file's status |
+| `head`, `tail`, `wc`, `grep`, `cmp`, `cksum`, `sha256sum`, `hexdump` | show, count, search, compare, checksum and dump file contents |
+| `echo`, `pwd`, `clear`, `sleep`, `true`, `false`, `test`, `[` | print text, show the directory, clear the screen, wait, and test conditions |
+| `ps`, `free`, `dmesg`, `uname`, `id`, `whoami`, `date`, `issue` | processes, free memory, the kernel log, system and user identity, the clock, and `/etc/issue` |
+| `kill`, `dd`, `chmod`, `chown`, `chgrp` | signal processes, copy blocks, and change permissions and ownership |
+| `df`, `du`, `mount`, `umount`, `sync`, `mkfs.ext2`, `fsck.ext2` | disk space, mounts, flushing writes, and making or checking an ext2 filesystem |
+| `reboot`, `halt`, `poweroff`, `shutdown` | restart or stop the board through `/init` |
+| `wifi`, `netup`, `ping` | scan, join, leave and show Wi-Fi; DHCP, DNS and NTP; test reachability |
+| `typekeys` | types text on a virtual keyboard, for tests with no one at the board |
 
 ## Files
 
@@ -97,7 +114,7 @@ use; **keep a backup to put it back**. This step writes the C6's flash only, nev
    Adafruit's passthrough does not reset the C6 over the serial port's DTR and RTS lines, so every
    esptool command below adds `--before no-reset --after no-reset`; without them esptool stops
    because it receives no serial data from the C6.
-3. With esptool 5 (`pip install esptool`), back up the C6's whole flash, then write c6-nic and verify it:
+3. With esptool 5 (`pip install esptool`, or `python3 -m pip install esptool`; on Windows, `py -m pip install esptool`), back up the C6's whole flash, then write c6-nic and verify it:
 
    ```sh
    esptool --chip esp32c6 --port PORT --before no-reset --after no-reset read-flash 0 0x400000 c6-backup.bin

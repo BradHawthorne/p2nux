@@ -1,0 +1,47 @@
+# Host checks for every push and pull request to main. Nothing here touches a board.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  host-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # ip-check.py reads every commit reachable from any ref, so fetch the whole history.
+          fetch-depth: 0
+
+      # kernel-layers.py verify applies the layers to the pinned Linux archive, which lives outside the
+      # repository (kernel/tree/linux-7.3.9.pin.json). Fetch it from its pinned URL and check its sha256.
+      - name: Fetch the pinned Linux archive
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, urllib.request
+          from pathlib import Path
+          pin = json.loads(Path("kernel/tree/linux-7.3.9.pin.json").read_text())
+          dest = Path(os.path.expanduser(pin["archive"]))
+          dest.parent.mkdir(parents=True, exist_ok=True)
+          if not dest.is_file():
+              urllib.request.urlretrieve(pin["url"], dest)
+          got = hashlib.sha256(dest.read_bytes()).hexdigest()
+          if got != pin["sha256"]:
+              raise SystemExit(f"{dest.name}: sha256 {got} != pinned {pin['sha256']}")
+          print(f"{dest.name}: sha256 matches the pin")
+          PY
+
+      - name: Licence and publication gate
+        run: python3 tools/ip-check.py
+
+      - name: Kernel layer series
+        run: python3 tools/kernel-layers.py verify
+
+      - name: Host test suites
+        run: python3 tools/test-all.py

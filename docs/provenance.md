@@ -99,8 +99,8 @@ the datasheet's now (its PIO registers: INSTR_MEM, CTRL's SM_RESTART, FDEBUG, SH
 
 ## Layer 09, 2026-11-21
 
-09-fruitjam-c6 is cut down from the owner's own development driver for the C6 (the reference tree's, GPL-2.0-only),
-with its lab controls, polling modes and turn log left out; the contract (`fruitjam_c6_proto.h`) is the owner's
+09-fruitjam-c6 is cut down from the owner's own development driver for the C6 (GPL-2.0-only),
+with its development controls, polling modes and turn log left out; the contract (`fruitjam_c6_proto.h`) is the owner's
 c6-nic contract. The facts are the RP2350 datasheet (PIO, DMA, RESETS, the pads and IO banks, SIO) and Espressif's
 documentation of the ESP32-C6's SPI-HD slave commands (RDBUF, WRDMA, RDDMA, WR_END, INT0).
 
