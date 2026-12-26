@@ -13,6 +13,10 @@
 #define LEDS			5u
 #define LEDS_PIN		16u	/* GPIO32, from PIO1's GPIOBASE of 16 */
 #define LEDS_RESET_US		80u	/* the longer of the two parts' reset lows (SK6812MINI) */
+/* Bounds on the waits below: a reset is done within a few cycles, and a full PIO TX FIFO drains one word per
+ * 24-bit LED frame (LEDS_FRAME_US / LEDS), so 1 ms and one frame are far beyond either. */
+#define LEDS_RESET_WAIT_US	1000u
+#define LEDS_FIFO_WAIT_US	LEDS_FRAME_US
 #define LEDS_FRAME_US		(LEDS * 24u * 1000000u / NEO_BIT_HZ)
 #define LEDS_DIV		(CLOCKS_SYS_KHZ * 1000u / (NEO_BIT_HZ * NEO_CYCLES_PER_BIT))
 _Static_assert(LEDS_DIV * NEO_BIT_HZ * NEO_CYCLES_PER_BIT == CLOCKS_SYS_KHZ * 1000u, "a whole divider");
@@ -22,14 +26,16 @@ _Static_assert(LEDS_DIV * NEO_BIT_HZ * NEO_CYCLES_PER_BIT == CLOCKS_SYS_KHZ * 10
 void leds_start(void)
 {
 	const uintptr_t pio = PIO1_BASE;
+	const uint32_t want = RESETS_RESET_PIO1 | RESETS_RESET_IO_BANK0 | RESETS_RESET_PADS_BANK0;
 	unsigned int i;
+	uint32_t t0;
 
 	reg_set(RESETS_BASE + RESETS_RESET, RESETS_RESET_PIO1);
-	reg_clr(RESETS_BASE + RESETS_RESET, RESETS_RESET_PIO1 | RESETS_RESET_IO_BANK0 | RESETS_RESET_PADS_BANK0);
-	while ((readl(RESETS_BASE + RESETS_RESET_DONE) & (RESETS_RESET_PIO1 | RESETS_RESET_IO_BANK0 |
-							   RESETS_RESET_PADS_BANK0)) !=
-	       (RESETS_RESET_PIO1 | RESETS_RESET_IO_BANK0 | RESETS_RESET_PADS_BANK0))
-		;
+	reg_clr(RESETS_BASE + RESETS_RESET, want);
+	t0 = time_us();
+	while ((readl(RESETS_BASE + RESETS_RESET_DONE) & want) != want)
+		if (time_us() - t0 >= LEDS_RESET_WAIT_US)
+			return;	/* the LEDs stay dark; the boot goes on */
 	writel(PIO_GPIOBASE_GPIOBASE, pio + PIO_GPIOBASE);
 	for (i = 0; i < NEO_WS2812_LENGTH; i++)
 		writel(neo_ws2812_instructions[i], pio + PIO_INSTR_MEM0 + i * PIO_INSTR_MEM_STRIDE);
@@ -56,8 +62,11 @@ void leds_show(uint8_t r, uint8_t g, uint8_t b)
 	unsigned int i;
 
 	for (i = 0; i < LEDS; i++) {
+		uint32_t t0 = time_us();
+
 		while (readl(PIO1_BASE + PIO_FSTAT) & FIELD_PREP(PIO_FSTAT_TXFULL, 1))
-			;
+			if (time_us() - t0 >= LEDS_FIFO_WAIT_US)
+				return;	/* the FIFO is not draining: stop rather than hang the stub */
 		writel(word, PIO1_BASE + PIO_TXF0);
 	}
 	delay_us(LEDS_FRAME_US + LEDS_RESET_US);

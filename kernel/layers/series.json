@@ -1,12 +1,13 @@
 {
-  "_doc": "The kernel delta as an ordered series (tools/kernel-layers.py). Each layer is kernel/layers/<name>.patch, applied in order to the pinned archive, plus the owned files it installs. Owned files that several layers write are listed under 'split': the patches carry them, and the series ends at the repository's copy. Layers 01-03 are mainline fixes the platform needs; 04-05 are layer 1, the RP2350 SoC core and its USB-CDC console; 06 is generic v7-M and v8-M Mainline fault handling, user faults as signals and a kernel stack overflow as a panic; 07 is a backport of someone else's fix, carried unchanged until the pinned stable release has it; 08 is the Fruit Jam's SD card slot as a block device; 09 is its ESP32-C6, running c6-nic, as wlan0; 10 is the development build's switches, ours for good, over the production form 04-05 carry; 11 is the display and its console; 12 is the USB host, its keyboards and mice (docs/layers.md).",
+  "_doc": "The kernel delta as an ordered series (tools/kernel-layers.py). Each layer is kernel/layers/<name>.patch, applied in order to the pinned archive, plus the owned files it installs. Owned files that several layers write are listed under 'split': the patches carry them, and the series ends at the repository's copy. Layers 01-03 are fixes the platform needs, owned by p2nux and carried until a pinned release has them (01 also carries the move of mmdrop_async() 7.3.9 needs on NOMMU); 04-05 are layer 1, the RP2350 SoC core and its USB-CDC console; 06 is generic v7-M and v8-M Mainline fault handling, user faults as signals and a kernel stack overflow as a panic; 07 is a backport of someone else's fix, carried unchanged until the pinned stable release has it; 08 is the Fruit Jam's SD card slot as a block device; 09 is its ESP32-C6, running c6-nic, as wlan0; 10 is the development build's switches, ours for good, over the production form 04-05 carry; 11 is the display and its console; 12 is the USB host, its keyboards and mice (docs/layers.md).",
   "layers": [
     {
       "name": "01-nommu-mremap-vma-tree",
       "group": "mainline fix",
-      "what": "NOMMU do_mremap() keeps the VMA tree in step with vm_end: a use-after-free in mainline",
-      "upstream": "sent to linux-mm 2026-11-21; on review, Hajime Tazaki carries the fix in his no-MMU work, and this layer is carried until it lands",
-      "owned": []
+      "what": "two owned no-MMU fixes: (1) NOMMU do_mremap() keeps the VMA tree in step with vm_end, a use-after-free in mainline; (2) mmdrop_async() moves below mm/mmap_lock.c's CONFIG_MMU block, where 7.3.9's backport of 44926897b6c2 left it unbuilt on NOMMU while kernel/fork.c still calls it (a build break from 7.3.9 on)",
+      "upstream": "(1) sent to linux-mm 2026-11-21; on review, Hajime Tazaki carries the fix in his no-MMU work. (2) owned by p2nux, not sent; 7.4 has the function outside any CONFIG_MMU block. p2nux supports its own builds of the no-MMU parts it relies on: each fix stays in this layer until a pinned release carries it",
+      "owned": [],
+      "drop": "(2) at the rebase onto 7.4 (or a 7.3.y that carries it): delete the mm/mmap_lock.c hunk and keep (1); (1) when a pinned release carries it"
     },
     {
       "name": "02-nommu-rlimit-as",
@@ -37,7 +38,8 @@
         "arch/arm/mach-fruitjam/Makefile",
         "arch/arm/mach-fruitjam/fruitjam.c",
         "arch/arm/mach-fruitjam/rp2350.h",
-        "drivers/clocksource/timer-rp2350.c"
+        "drivers/clocksource/timer-rp2350.c",
+        "arch/arm/include/asm/fruitjam_sram_text.h"
       ]
     },
     {

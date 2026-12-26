@@ -97,4 +97,4 @@ discussion. New evidence about a technical issue remains welcome.
 
 ## Contact
 
-Raise conduct concerns with the project owner, Brad Hawthorne, at [brad@sim.vu](mailto:brad@sim.vu).
+Raise conduct concerns with the project owner, Brad Hawthorne, at [brad@aii.gs](mailto:brad@aii.gs).

@@ -1,3 +1,50 @@
+diff --git a/mm/mmap_lock.c b/mm/mmap_lock.c
+index 3b15897661eb71d9e90bd26134c4ede638b562cf..a90e985bf05c6c61c3c0c00c2a40ac42da463518 100644
+--- a/mm/mmap_lock.c
++++ b/mm/mmap_lock.c
+@@ -526,22 +526,6 @@ void __mm_reset_vma_seqcounts(struct mm_struct *mm)
+ EXPORT_SYMBOL(__mm_reset_vma_seqcounts);
+ #endif /* CONFIG_PER_VMA_LOCK */
+ 
+-static void mmdrop_async_fn(struct work_struct *work)
+-{
+-	struct mm_struct *mm;
+-
+-	mm = container_of(work, struct mm_struct, async_put_work);
+-	__mmdrop(mm);
+-}
+-
+-void mmdrop_async(struct mm_struct *mm)
+-{
+-	if (unlikely(atomic_dec_and_test(&mm->mm_count))) {
+-		INIT_WORK(&mm->async_put_work, mmdrop_async_fn);
+-		schedule_work(&mm->async_put_work);
+-	}
+-}
+-
+ #ifdef CONFIG_LOCK_MM_AND_FIND_VMA
+ #include <linux/extable.h>
+ 
+@@ -677,3 +661,19 @@ struct vm_area_struct *lock_mm_and_find_vma(struct mm_struct *mm,
+ }
+ 
+ #endif /* CONFIG_MMU */
++
++static void mmdrop_async_fn(struct work_struct *work)
++{
++	struct mm_struct *mm;
++
++	mm = container_of(work, struct mm_struct, async_put_work);
++	__mmdrop(mm);
++}
++
++void mmdrop_async(struct mm_struct *mm)
++{
++	if (unlikely(atomic_dec_and_test(&mm->mm_count))) {
++		INIT_WORK(&mm->async_put_work, mmdrop_async_fn);
++		schedule_work(&mm->async_put_work);
++	}
++}
 diff --git a/mm/nommu.c b/mm/nommu.c
 index 6e0f9c7da2364beffad72bb3a68233206de06f50..2c8a5bc2a7878ace3277a58ae6f58d72cad0853b 100644
 --- a/mm/nommu.c

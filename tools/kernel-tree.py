@@ -20,7 +20,8 @@ Commands:
                               check the tree against what create recorded, configure, build the Image, and write a new
                               run directory: RESULT.json (also when the build fails), the Image and its evidence. An
                               identity with no expected hash is refused unless --no-expect (a first measurement, which
-                              needs a fresh tree: one never built)
+                              needs a fresh tree: one never built). An identity that names "unsupported" (the
+                              reason it does not build on the current pin) is refused with that reason
   symdiff OUT_A OUT_B --allow J
                               B's symbols may differ from A's only where J allows
   ledger OUT [--compare OUT2] bytes per subsystem and class from a build output (build writes ledger.json)
@@ -486,6 +487,8 @@ def fresh(tree):
 
 
 def build(args, ident, ident_path, out, result):
+    if ident.get("unsupported"):
+        raise SystemExit(f"identity {args.identity} does not build on this pin: {ident['unsupported']}")
     exp = ident.get("expect", {})
     if not exp.get("image_sha256") and not getattr(args, "no_expect", False):
         raise SystemExit(f"identity {args.identity} has no expected hash; a first measurement is built with "

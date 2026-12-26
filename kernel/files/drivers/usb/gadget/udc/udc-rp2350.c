@@ -470,7 +470,8 @@ static void dbuf_done(struct rp2350_udc *udc, struct rp2350_ep *ep, unsigned int
 		ep->done_half ^= 1;
 		ep->armed &= ~BIT(h);
 		if (!ep->is_in) {
-			ep->half_len[h] = udc_dbuf_len(ctrl, h);
+			/* the length is the controller's 10-bit field: never read past the 64-byte half */
+			ep->half_len[h] = min_t(unsigned int, udc_dbuf_len(ctrl, h), UDC_DBUF_HALF_BYTES);
 			ep->held |= BIT(h);
 		} else if (!list_empty(&ep->queue)) {
 			struct usb_request *req = rp2350_first_request(ep);

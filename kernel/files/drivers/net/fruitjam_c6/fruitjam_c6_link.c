@@ -118,8 +118,12 @@ static int xfer_dma(const u8 *out, u8 *in, int n)
 	while (dma_busy(FJ_C6_DMA_RX)) {
 		if (ktime_get_ns() > until) {
 			writel(BIT(FJ_C6_DMA_TX) | BIT(FJ_C6_DMA_RX), io(FJ_C6_DMA_ABORT));
-			while (readl(io(FJ_C6_DMA_ABORT)) & (BIT(FJ_C6_DMA_TX) | BIT(FJ_C6_DMA_RX)))
+			until = ktime_get_ns() + FJ_C6_ABORT_US * NSEC_PER_USEC;
+			while (readl(io(FJ_C6_DMA_ABORT)) & (BIT(FJ_C6_DMA_TX) | BIT(FJ_C6_DMA_RX))) {
+				if (ktime_get_ns() > until)
+					break;		/* the abort did not finish: reported as the timeout it is */
 				cpu_relax();
+			}
 			return -ETIMEDOUT;
 		}
 		cpu_relax();

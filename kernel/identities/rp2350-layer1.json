@@ -1,5 +1,5 @@
 {
-  "_doc": "Layer 1 on the Fruit Jam: the mainline fixes (layers 01-03), the RP2350 SoC core and its USB-CDC console (04-05), an xipImage read in place from flash, with a romfs root from the userland slot. The config is the reference bench's, through olddefconfig on these layers, networking off, SysRq on; it booted to a shell on 2026-11-02 on Linux 7.3.1 (docs/layers.md). On 7.3.4 (re-pinned 2026-11-11) the layers before 03-arm-xip-etext built 7663227b, 1,764,396 bytes, which booted to its shell on 2026-11-11 with a clean boot log; its first `ls /dev` or `ls /proc` then hit a hardened-usercopy BUG, which hung the kernel until the watchdog reset it, and layer 03 fixes that. With 03 (2026-11-12) it builds byte for byte from a fresh tree, 5efdb856, 1,764,396 bytes; this Image has not yet run on the board. On 7.3.5 (re-pinned 2026-11-21, with layer 01 as sent to linux-mm) it builds byte for byte from a fresh tree, 73726ccf, 1,764,412 bytes; this Image has not run on the board, the full series' (rp2350-faults) has.",
+  "_doc": "Layer 1 on the Fruit Jam: the mainline fixes (layers 01-03), the RP2350 SoC core and its USB-CDC console (04-05), an xipImage read in place from flash, with a romfs root from the userland slot. The config is the reference bench's, through olddefconfig on these layers, networking off, SysRq on; it booted to a shell on 2026-11-02 on Linux 7.3.1 (docs/layers.md). On 7.3.4 (re-pinned 2026-11-11) the layers before 03-arm-xip-etext built 7663227b, 1,764,396 bytes, which booted to its shell on 2026-11-11 with a clean boot log; its first `ls /dev` or `ls /proc` then hit a hardened-usercopy BUG, which hung the kernel until the watchdog reset it, and layer 03 fixes that. With 03 (2026-11-12) it builds byte for byte from a fresh tree, 5efdb856, 1,764,396 bytes; this Image has not yet run on the board. On 7.3.5 (re-pinned 2026-11-21, with layer 01 as sent to linux-mm) it builds byte for byte from a fresh tree, 73726ccf, 1,764,412 bytes; this Image has not run on the board, the full series' (rp2350-faults) has. On 7.3.9 (2026-12-15, the layers replayed with no line changed, plus layer 01 moving mmdrop_async() out of mm/mmap_lock.c's CONFIG_MMU block, which 7.3.9 leaves unbuilt on NOMMU) it builds 807bc2db, 1,693,612 bytes with the v0.1 hardening (2026-12-16: no /dev/mem, /dev/port, Magic SysRq, debugfs or USB serial gadget); not yet run on the board.",
   "upto": "05-rp2350-udc",
   "config": "kernel/identities/rp2350-layer1.config",
   "kbuild": {
@@ -9,6 +9,6 @@
     "KBUILD_BUILD_HOST": "fruitjam"
   },
   "expect": {
-    "image_sha256": "7d4da19f2dbe8e794758da2e859245b1c0e3f198aaadfbed2ecba570d5c47ad1"
+    "image_sha256": "807bc2db815e8c272c001a0814430983e4fdc82db20103e17a724299488a8624"
   }
 }

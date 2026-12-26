@@ -29,10 +29,10 @@ index 1b9b1a4f9c574839cb7de363610abe4331575130..a98d95df99118ecd07a171e0e60cc99e
 +obj-$(CONFIG_USB_UDC_RP2350)	+= udc-rp2350.o
 diff --git a/drivers/usb/gadget/udc/udc-rp2350.c b/drivers/usb/gadget/udc/udc-rp2350.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..b344e285bc35f03d996470e73d0abe6015ce188e
+index 0000000000000000000000000000000000000000..e42b52329c1a5b706123ff7bf0ebeb227c2c7034
 --- /dev/null
 +++ b/drivers/usb/gadget/udc/udc-rp2350.c
-@@ -0,0 +1,1382 @@
+@@ -0,0 +1,1383 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +// Copyright (C) 2026 Brad Hawthorne
 +/* Fruit Jam / RP2350B USB device controller: EP0, bulk and interrupt endpoints */
@@ -427,7 +427,8 @@ index 0000000000000000000000000000000000000000..b344e285bc35f03d996470e73d0abe60
 +		ep->done_half ^= 1;
 +		ep->armed &= ~BIT(h);
 +		if (!ep->is_in) {
-+			ep->half_len[h] = udc_dbuf_len(ctrl, h);
++			/* the length is the controller's 10-bit field: never read past the 64-byte half */
++			ep->half_len[h] = min_t(unsigned int, udc_dbuf_len(ctrl, h), UDC_DBUF_HALF_BYTES);
 +			ep->held |= BIT(h);
 +		} else if (!list_empty(&ep->queue)) {
 +			struct usb_request *req = rp2350_first_request(ep);

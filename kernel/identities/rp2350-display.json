@@ -1,5 +1,5 @@
 {
-  "_doc": "The whole series, 01-11, with the Fruit Jam's display (layer 11): rp2350-wifi's config plus FRUITJAM_HSTX and FRUITJAM_HSTX_CONSOLE (the kernel's VGA 8x16 font selected), so the console and a shell can be on the screen (ttyFJ0).",
+  "_doc": "The whole series, 01-11, with the Fruit Jam's display (layer 11): rp2350-wifi's config plus FRUITJAM_HSTX and FRUITJAM_HSTX_CONSOLE (the kernel's VGA 8x16 font selected), so the console and a shell can be on the screen (ttyFJ0). On 7.3.9 (2026-12-15, the layers replayed with no line changed, plus layer 01 moving mmdrop_async() out of mm/mmap_lock.c's CONFIG_MMU block, which 7.3.9 leaves unbuilt on NOMMU) it builds be49a8f0, 2,350,572 bytes with the v0.1 hardening (2026-12-16: no /dev/mem, /dev/port, Magic SysRq, debugfs or USB serial gadget); not yet run on the board.",
   "upto": "11-fruitjam-display",
   "config": "kernel/identities/rp2350-display.config",
   "kbuild": {
@@ -9,6 +9,6 @@
     "KBUILD_BUILD_HOST": "fruitjam"
   },
   "expect": {
-    "image_sha256": "9c6330f3e46b85bf307b0eb596d362e7e8ef1e5b4b557b28d8f0ecfd611c40b2"
+    "image_sha256": "be49a8f05204998b801901997cd26d98da53e0400202ff3000717c77caa7f879"
   }
 }

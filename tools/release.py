@@ -16,7 +16,7 @@ Each input is checked as the boot ROM and the stub will read it (boot/stub/boot_
   4 MiB the device tree maps.
 
 The UF2 is tools/uf2.py's. OUT.json, beside OUT.uf2 unless given, records each region's address, length and SHA-256,
-the input's own path, and the UF2's SHA-256. The kernel's and the userland's digests are the ones the stub measures at
+the input file's name (never its path), and the UF2's SHA-256. The kernel's and the userland's digests are the ones the stub measures at
 boot (image_hash.c: the slot's length word and payload). `build` reads the file it wrote back and checks every region
 against its input; `check` does the same for a file and its manifest later. On the board, `picotool verify OUT.uf2`
 from BOOTSEL compares the flash with every byte of the file.
@@ -124,14 +124,14 @@ def check_file(data, regions):
 
 
 def build(out, inputs, manifest=None):
-    regions = []
+    regions, segs = [], []
     for name, addr, check in REGIONS:
         path = Path(inputs[name])
         data = path.read_bytes()
         extra = check(data) or {}
         regions.append({"name": name, "address": f"{addr:#010x}", "bytes": len(data), "sha256": sha(data),
-                        "input": str(path), **extra})
-    segs = [(int(r["address"], 16), Path(r["input"]).read_bytes()) for r in regions]
+                        "input": path.name, **extra})     # the file's name only: a build host's paths stay off it
+        segs.append((addr, data))
     data = uf2.write(uf2.pages(segs))
     check_file(data, regions)
     out = Path(out)

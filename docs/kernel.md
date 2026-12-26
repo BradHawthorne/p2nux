@@ -7,7 +7,7 @@ fresh tree on any host with the pinned toolchain.
 
 | Input | What |
 | --- | --- |
-| [kernel/tree/linux-7.3.5.pin.json](../kernel/tree/linux-7.3.5.pin.json) | the archive (Linux 7.3.5, its kernel.org sha256) and the cross toolchain ([toolchain.md](toolchain.md)) |
+| [kernel/tree/linux-7.3.9.pin.json](../kernel/tree/linux-7.3.9.pin.json) | the archive (Linux 7.3.9, its kernel.org sha256) and the cross toolchain ([toolchain.md](toolchain.md)) |
 | [kernel/layers/series.json](../kernel/layers/series.json) | the layers in order, each `kernel/layers/<name>.patch` and the owned files it installs |
 | [kernel/tree/owned-files.json](../kernel/tree/owned-files.json) | the owned files: repository path, tree path, mode |
 | [kernel/identities/](../kernel/identities/) | one `<name>.json` and `<name>.config` per build: the configuration, the KBUILD pins, the expected hash |
@@ -20,7 +20,7 @@ Each identity names the layers it is built on
 
 | Identity | Layers | What |
 | --- | --- | --- |
-| `mainline-mps2` | 0: none | mainline as released, with its own `mps2_defconfig` for Arm's Cortex-M boards |
+| `mainline-mps2` | 0: none | mainline as released, with its own `mps2_defconfig` for Arm's Cortex-M boards; unsupported on 7.3.9, which does not link for NOMMU as released, so `build` refuses it with that reason |
 | `rp2350-layer1` | 01-05 | the Fruit Jam's xipImage, read in place from flash |
 | `rp2350-faults` | 01-07 | the same, with user faults as signals and a kernel stack overflow as a panic, and a backported no-MMU procfs fix |
 | `rp2350-sd` | 01-08 | the same, with the SD card slot as `/dev/fjsd` and its partitions |
@@ -39,7 +39,9 @@ for `mm/`, tip for irqchip and timers, the soc tree for platforms, `usb-next` fo
 fix only after it is in mainline, through its `Fixes:` and `Cc: stable` tags. So each upstream patch is the layer
 rebased onto that tree at the time it is sent, built and checked there, with `base-commit:` naming it; the layer in
 this repository stays on the pin. The stable kernels that carry a fix later are where the layer is dropped from the
-series.
+series. p2nux supports its own builds of the no-MMU parts it relies on: a fix the pinned release needs is carried in
+a layer, whether or not it is sent anywhere, until a pinned release has it. Layer 01's move of `mmdrop_async()`,
+which 7.3.9 needs on NOMMU, is one ([layers.md](layers.md)).
 
 ## Build
 
@@ -52,14 +54,12 @@ cpio nor pahole is needed.
 
 ```bash
 B=${P2NUX_BUILD:-~/p2linux-build}; mkdir -p $B
-curl -fL -o $B/linux-7.3.5.tar.xz https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.5.tar.xz
-echo "8f293f83d54f0b7b9be56863ebc5e4ea79d73e530b4ae55c572be97ef39f0990  $B/linux-7.3.5.tar.xz" | sha256sum -c
-python3 tools/kernel-tree.py create $B/linux-7.3.5-work          # the archive, every layer, the owned files
-python3 tools/kernel-tree.py build  $B/linux-7.3.5-work rp2350-faults   # a new $B/out/rp2350-faults/<UTC time>/
-python3 tools/kernel-tree.py create $B/linux-7.3.5-l1 --upto 05-rp2350-udc   # layer 1 alone
-python3 tools/kernel-tree.py build  $B/linux-7.3.5-l1 rp2350-layer1
-python3 tools/kernel-tree.py create $B/linux-7.3.5-l0 --upto 0   # layer 0: the archive alone
-python3 tools/kernel-tree.py build  $B/linux-7.3.5-l0 mainline-mps2
+curl -fL -o $B/linux-7.3.9.tar.xz https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.9.tar.xz
+echo "0b4e36affa68dcfe85fee4575e1760060fbf5d47b1794d63f9509c1a5dcc34ae  $B/linux-7.3.9.tar.xz" | sha256sum -c
+python3 tools/kernel-tree.py create $B/linux-7.3.9-work          # the archive, every layer, the owned files
+python3 tools/kernel-tree.py build  $B/linux-7.3.9-work rp2350-faults   # a new $B/out/rp2350-faults/<UTC time>/
+python3 tools/kernel-tree.py create $B/linux-7.3.9-l1 --upto 05-rp2350-udc   # layer 1 alone
+python3 tools/kernel-tree.py build  $B/linux-7.3.9-l1 rp2350-layer1
 ```
 
 `create` refuses an existing directory, a directory inside the repository or holding it, and an archive whose sha256 is not the
@@ -99,7 +99,7 @@ bytes per subsystem.
 Edit upstream files in a tree, then fold the change into the layer it belongs to:
 
 ```bash
-python3 tools/kernel-layers.py fold $B/linux-7.3.5-work LAYER
+python3 tools/kernel-layers.py fold $B/linux-7.3.9-work LAYER
 python3 tools/kernel-layers.py verify          # every layer applies in order; owned files one layer each
 python3 tools/kernel-layers.py create DIR --upto LAYER     # a tree of the layers up to LAYER, to build alone
 ```

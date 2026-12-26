@@ -1,5 +1,5 @@
 {
-  "_doc": "Layer 0: mainline Linux as released, configured by its own mps2_defconfig (Arm's MPS2 boards, Cortex-M, no MMU), with no layer applied. It builds the pinned archive with toolchain/build.sh's toolchain, byte for byte from a fresh tree; it runs on no board of ours. On 7.3.5 (2026-11-21): d94c3cf5, 3,344,288 bytes.",
+  "_doc": "Layer 0: mainline Linux as released, configured by its own mps2_defconfig (Arm's MPS2 boards, Cortex-M, no MMU), with no layer applied; it runs on no board of ours. On 7.3.5 (2026-11-21) it built d94c3cf5, 3,344,288 bytes, and on 7.3.8 31eabc01. On 7.3.9 it does not link: 7.3.9's backport of 44926897b6c2 put mmdrop_async() inside mm/mmap_lock.c's CONFIG_MMU block while kernel/fork.c still calls it on NOMMU (undefined reference to mmdrop_async). Layer 0 is mainline as released, so it carries no fix: it is unsupported on this pin and build refuses it. Every identity from layer 01 on builds, with layer 01's move of mmdrop_async() below that block.",
   "upto": "0",
   "config": "kernel/identities/mainline-mps2.config",
   "kbuild": {
@@ -8,7 +8,6 @@
     "KBUILD_BUILD_USER": "p2nux",
     "KBUILD_BUILD_HOST": "fruitjam"
   },
-  "expect": {
-    "image_sha256": "d94c3cf519c599d60b10ec7fbaab4e96937799510b014358612d77361d478af2"
-  }
+  "expect": {},
+  "unsupported": "Linux 7.3.9 as released does not link for NOMMU (mmdrop_async() is built only with CONFIG_MMU); layer 01 carries the fix"
 }

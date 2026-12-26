@@ -83,6 +83,11 @@
       "mode": "0644"
     },
     {
+      "source": "kernel/files/arch/arm/include/asm/fruitjam_sram_text.h",
+      "destination": "arch/arm/include/asm/fruitjam_sram_text.h",
+      "mode": "0644"
+    },
+    {
       "source": "kernel/files/drivers/block/fruitjam_sd/Kconfig",
       "destination": "drivers/block/fruitjam_sd/Kconfig",
       "mode": "0644"

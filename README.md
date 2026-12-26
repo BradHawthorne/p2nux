@@ -1,76 +1,150 @@
 # p2nux
 
-Linux for the Adafruit Fruit Jam: an RP2350B (two Arm Cortex-M33 cores, no MMU) with 520 KB of SRAM, 8 MB of PSRAM
-and 16 MB of flash, HDMI from the chip's HSTX port, a USB host port behind a hub, a microSD slot, and an ESP32-C6
-coprocessor for Wi-Fi.
+**Mainline Linux on the Adafruit Fruit Jam — lean, reproducible, and built down to the bare silicon.**
 
-The goal is to push the RP2350's Cortex-M33 cores and the ESP32-C6 to their measured limits, and to be as efficient
-as possible within them. That means a Linux system a Linux user knows without learning anything new, running
-directly on the board's hardware, and a Cortex-M33 made maximally useful in mainline Linux, not merely kept there.
+p2nux is a single-target Linux distribution for the **Adafruit Fruit Jam** (RP2350B, Arm Cortex-M33, no MMU).
+Every cycle and every bit is budgeted for this one board: generic abstractions that the Fruit Jam does not need are
+stripped out of the back end so the freed SRAM, PSRAM, and flash headroom goes straight to real Linux features —
+a 1280×720 HDMI text console, USB keyboard and mouse host, microSD ext2 storage, and Wi-Fi over the on-board
+ESP32-C6.
 
-## Status
+The kernel runs in place (XIP) from flash, userland programs are FDPIC binaries built on p2nux's own startup and C
+library, and the release tracks kernel.org Linux release by release.
 
-This repository is being assembled one piece at a time, each piece entering only after it passes its test here
-([AGENTS.md](AGENTS.md)). Today it holds:
+| Spec | p2nux v0.1 |
+| --- | --- |
+| Board | Adafruit Fruit Jam (RP2350B, Cortex-M33, no MMU, 324 MHz) |
+| Kernel | Linux 7.3.9 (stable), XIP from flash (`rp2350-input` production build) |
+| Memory | 520 KB SRAM, 8 MB PSRAM (`MemTotal` 8,118,272 B; ~6.5 MB free at shell prompt) |
+| Flash | 16 MB (boot stub, kernel slot, read-only romfs userland slot) |
+| Display | HDMI via HSTX, 1280×720 @ 60 Hz, 4-bit greyscale, 160×45 text console (`ttyFJ0`) |
+| Input | USB-A host via PIO: keyboards and mice as `/dev/input/event*` |
+| Storage | microSD (4-bit PIO), ext2 checked with `fsck.ext2` and mounted at `/mnt` |
+| Wi-Fi | On-board ESP32-C6 (`wlan0`, `/dev/c6ctl`) via `c6-nic` firmware (up to 406 kB/s RX measured with steady HDMI output) |
+| Release image | One UF2 file: `p2nux-v0.1.uf2` (5,104,128 B, 9,969 blocks) |
+| SHA-256 | `663b3da713b91f90e68e5c68ca3eb9c3bc7aeb7b9f6b7bffaafc4df76f5a72f7` |
 
-- **The cross toolchain** ([docs/toolchain.md](docs/toolchain.md)): GCC 16.1.0, binutils 2.46.0 and uClibc-ng
-  1.0.57 for `arm-uclinuxfdpiceabi`, built from their release archives by `toolchain/build.sh`.
-- **The kernel's build** ([docs/kernel.md](docs/kernel.md)): Linux 7.3.5 from its pinned archive, an ordered series
-  of patches, and identities built byte for byte from any fresh tree.
-- **Layer 1** ([docs/layers.md](docs/layers.md)): two mainline no-MMU fixes, a mainline fix to the XIP kernel's
-  `_etext`, the RP2350 SoC core, and its USB device controller as the console. The USB device controller has known
-  defects, listed there.
-- **Layer 06** ([docs/layers.md](docs/layers.md)): ARMv7-M and ARMv8-M Mainline faults, so a user program's fault is
-  its own signal and a kernel stack overflow a panic, where mainline stops the machine.
-- **Layer 07**: a backport of Christian Brauner's fix that stops a private mmap of a procfs file deadlocking a no-MMU
-  kernel's memory map, carried until the pinned stable release has it.
-- **Layer 08**: the Fruit Jam's microSD slot as a block device, `/dev/fjsd` and its partitions.
-- **Layer 09**: the ESP32-C6, running this project's c6-nic firmware, as `wlan0`, with IPv4 networking.
-- **Two builds of the kernel** ([docs/kernel.md](docs/kernel.md)): production, hardened, the only kind released, and
-  development (`CONFIG_FRUITJAM_DEV`, identity `rp2350-wifi-dev`), open and instrumented for a developer's bench:
-  `reboot bootsel`, a host's 1200-baud touch to BOOTSEL, an open debugger.
-- **The boot stub** ([docs/boot.md](docs/boot.md)): `boot/stub`, which the boot ROM starts from flash; it brings the
-  board up and jumps to the kernel, which runs in place.
-- **The userland** ([userspace/README.md](userspace/README.md)): `/init` and its shell, the shell apps, and `wifi`,
-  `netup` and `ping`, packed as a romfs into the userland's flash slot. Every program is built on the board's own
-  startup and C library (`userspace/libc`); none links uClibc-ng.
-- **The flashing tools**: `tools/uf2.py` and `tools/pack-image-flash.py`, for the stub, the Image and the slot,
-  and `tools/release.py`, which puts all three in one UF2 for the BOOTSEL drive ([docs/release.md](docs/release.md)).
+## Quick start (1 minute)
 
-On 2026-11-22 the board booted from this repository alone: its boot stub, the `rp2350-wifi` Image (`3d35f7d3`) and
-its userland. The checks covered files, accounts, jobs and signals, and the card (checked and mounted at boot, read
-past 2 GiB). On 2026-11-21 the same Image joined a WPA2 network, took a DHCP lease and answered pings by address and
-by name (with test builds of the network tools, since rebuilt here on the board's own C library and run again on
-2026-11-22). The development build `rp2350-wifi-dev` ran the same day and reached BOOTSEL from `reboot bootsel` in
-1 s. The layer-1-only Image on 7.3.5 has not run on the board.
+You need an **Adafruit Fruit Jam**, a **USB-C cable**, an **HDMI display**, and a **USB keyboard**.
 
-Next: the first release, a production build of the base shell and Wi-Fi in one UF2, set up on first boot.
+1. Download [`p2nux-v0.1.uf2`](https://github.com/BradHawthorne/p2nux/releases/download/v0.1/p2nux-v0.1.uf2) from the
+   [v0.1 release](https://github.com/BradHawthorne/p2nux/releases/tag/v0.1) and verify its checksum:
+
+   ```sh
+   sha256sum p2nux-v0.1.uf2
+   # 663b3da713b91f90e68e5c68ca3eb9c3bc7aeb7b9f6b7bffaafc4df76f5a72f7  p2nux-v0.1.uf2
+   ```
+
+2. Hold **BOOTSEL** on the Fruit Jam while plugging it into USB-C. A drive named `RP2350` appears.
+3. Copy `p2nux-v0.1.uf2` to the `RP2350` drive. The boot ROM flashes it and reboots into p2nux.
+4. On the HDMI display, press **Enter** on the USB keyboard to start `p2sh`.
+
+Optional: verify flash against the UF2 from BOOTSEL with `picotool verify p2nux-v0.1.uf2`.
+
+For SD card setup, Wi-Fi (`c6-nic` firmware), and shell commands, see
+[docs/getting-started.md](docs/getting-started.md).
+
+## Features
+
+Each feature has been verified on a Fruit Jam; see [docs/layers.md](docs/layers.md) and
+[docs/release.md](docs/release.md) for dates, hashes, and measurements.
+
+| Feature | Details |
+| --- | --- |
+| Flash boot to `/init` and shell | p2nux boot stub with verified slot hashes ([boot](docs/boot.md)) |
+| One-file UF2 install | Boot stub, XIP kernel, and romfs userland in one drag-and-drop UF2 ([release file](docs/release.md)) |
+| HDMI text console | 1280×720 @ 60 Hz over HSTX, 160×45 console ([layer 11](docs/layers.md)) |
+| USB host | Keyboards and mice as `/dev/input/event*` ([layer 12](docs/layers.md)) |
+| microSD storage | 4-bit PIO driver, ext2 checked and mounted at boot ([layer 08](docs/layers.md)) |
+| Wi-Fi (`wlan0`) | Scan, WPA2 join, DHCP, DNS, NTP, and `ping` over ESP32-C6 ([layer 09](docs/layers.md)) |
+| Open C6 firmware | `c6-nic` source (Apache-2.0) and reproducible build ([firmware/c6-nic](firmware/c6-nic/README.md)) |
+| Steady video under load | HDMI output holds steady under measured Wi-Fi traffic up to 406 kB/s RX ([layer 11](docs/layers.md)) |
+| Self-contained userland | `p2sh`, core utilities, pipes, redirection, and network tools on p2nux's own libc ([userland](userspace/README.md)) |
+| Production hardening | No USB serial gadget, no `/dev/mem`, no `/dev/port`, no Magic SysRq, no debugfs ([SECURITY.md](SECURITY.md)) |
+| Reproducible builds | Byte-for-byte kernel and UF2 rebuild from one command ([kernel](docs/kernel.md), [release file](docs/release.md)) |
+
+## Troubleshooting and recovery
+
+- **BOOTSEL recovery (no software reset in v0.1):** Production builds disable the USB serial console and software
+  BOOTSEL reboot (`1200-baud` touch and `reboot bootsel` are off). To reflash or run `picotool verify`, unplug
+  USB-C, hold the physical **BOOTSEL** button, and plug back in.
+- **microSD card not mounting at `/mnt`:** Use an MBR-partitioned card with an **ext2** partition (FAT32 and exFAT
+  are not supported by the v0.1 kernel). The card is checked with `fsck.ext2` once at boot; card-detect hotplug is
+  not supported in v0.1, so insert the card before powering on.
+- **ESP32-C6 Wi-Fi firmware warning:** Enabling Wi-Fi replaces the Fruit Jam's factory NINA firmware (used by
+  CircuitPython and Arduino) on the ESP32-C6 with p2nux's `c6-nic`. Back up the full 4 MB C6 flash first so you
+  can restore it anytime. Because Adafruit's passthrough UF2 does not wire DTR/RTS reset lines, every `esptool`
+  command needs `--before no-reset --after no-reset`. Full steps:
+  [docs/getting-started.md](docs/getting-started.md#wi-fi-firmware-for-the-esp32-c6).
+- **No USB serial console:** This is expected on the release UF2. Kernel messages also appear on RP2350 UART0
+  (GPIO44 TX, GPIO45 RX, 3,000,000 baud) for debugging with a 3.3 V serial adapter.
+- **HDMI shows no picture:** Confirm a standard 1280×720-capable display is connected before powering on. If using a
+  capture card, make sure the card has locked onto the 1280×720 60 Hz signal.
+- **Out of memory when launching programs:** All RAM is the 8 MB of PSRAM and `/tmp` is a ramfs. Store large files
+  on `/mnt` (the microSD card) rather than `/tmp` to avoid fragmenting contiguous blocks.
+
+## Scope of v0.1
+
+v0.1 is the base system: boot, shell, screen, keyboard and mouse, SD card, and Wi-Fi.
+
+- Text console only; a graphical desktop and audio are outside this release.
+- Root shell on the HDMI console with no login; no network services run by default.
+- Wi-Fi requires flashing `c6-nic` to the ESP32-C6 in a separate, optional step.
+- Single-board target: Adafruit Fruit Jam only, by design.
+
+See [docs/known-limitations.md](docs/known-limitations.md) for the full list.
+
+## Build from source
+
+`tools/release-build.sh` rebuilds the boot stub, Linux 7.3.9 XIP kernel, userland, and `p2nux-v0.1.uf2` byte for
+byte from pinned upstream archives:
+
+```sh
+tools/release-build.sh "$P2NUX_BUILD/release-v0.1"
+```
+
+See [docs/release.md](docs/release.md), [docs/toolchain.md](docs/toolchain.md), [docs/kernel.md](docs/kernel.md),
+and [docs/boot.md](docs/boot.md) for prerequisites and verification.
+
+## Documentation
+
+| Page | What it covers |
+| --- | --- |
+| [Getting started](docs/getting-started.md) | downloading, flashing, consoles, SD card, Wi-Fi, and troubleshooting |
+| [Release notes](RELEASE_NOTES.md) | what is in v0.1, checksums, test summary, and what is next |
+| [Hardware](docs/hardware.md) | Fruit Jam hardware specs and flash/RAM memory map |
+| [Architecture](docs/architecture.md) | boot, kernel, memory, devices, and userland |
+| [Known limitations](docs/known-limitations.md) | scope and behaviours worth knowing |
+| [Release file](docs/release.md) | UF2 layout, reproducible build, and board verification |
+| [Boot](docs/boot.md) | the boot stub and handoff to the kernel |
+| [Kernel](docs/kernel.md) | kernel inputs, layer series, and build identities |
+| [Layers](docs/layers.md) | each kernel layer and its measurements |
+| [Toolchain](docs/toolchain.md) | the FDPIC cross toolchain |
+| [Userland](userspace/README.md) | `/init`, `p2sh`, core utilities, and network tools |
+| [Provenance](docs/provenance.md) | licensing and clean-room provenance checks |
 
 ## How this project is made
 
-p2nux is built by one person working with an AI coding assistant (Claude, from Anthropic). The assistant writes
-most of the code, runs the tests on the board and under QEMU, and drafts the documentation. The owner sets the
-goals, reviews the reasoning and the test results, and decides what is published. Commits made with the assistant
-say so in an `Assisted-by:` trailer.
+p2nux is built by one person working with AI coding assistants, which write most of the code, run the tests on the
+board and under QEMU, and draft the documentation. The owner sets the goals, reviews the reasoning and test results,
+and decides what is published. Commits made with an assistant say so in an `Assisted-by:` trailer.
 
-We are plain about what that means. So far, no human expert has reviewed most of this code. Every claim here
-rests on tests run on the board, before and after each change. But passing tests is not the same as review by
-someone who knows the subsystem.
+Every claim here rests on measurements run on the board. Expert human review is the most valuable contribution
+anyone who knows these subsystems can give — see [CONTRIBUTING.md](CONTRIBUTING.md) and
+[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 
-So the project runs in two steps:
+## Contact
 
-1. **Make it work at all.** A Linux system that boots and runs on the Fruit Jam, tested on the hardware, released
-   as one image.
-2. **Human review and refinement.** As the project gains users and peers, we want people who know these parts of
-   Linux to review the code, question it and improve it. Patches sent to mainline Linux follow the kernel's own
-   rules for AI-assisted work. We keep them small and send reports where an expert can write a better fix.
-
-If you know this area, review is the most useful thing you can give. See [CONTRIBUTING.md](CONTRIBUTING.md).
+- Bugs, hardware reports, and patches: [GitHub Issues](https://github.com/BradHawthorne/p2nux/issues) and pull requests
+- Security reports: [SECURITY.md](SECURITY.md) (private advisory or [brad@aii.gs](mailto:brad@aii.gs))
+- General project or conduct contact: Brad Hawthorne ([brad@aii.gs](mailto:brad@aii.gs))
 
 ## Licence
 
-GPL-2.0-only ([LICENSE](LICENSE)). Third-party works the build fetches keep their own licences ([NOTICES](NOTICES)).
-How the tree is kept to one licence: [docs/provenance.md](docs/provenance.md).
+**GPL-2.0-only** ([LICENSE](LICENSE)), except [firmware/c6-nic](firmware/c6-nic/README.md), the ESP32-C6's
+firmware, a separate work under **Apache-2.0**. Device-tree alternative licence texts and third-party works fetched
+by the build keep their own licences ([NOTICES](NOTICES)).
 
 ## Trademarks
 

@@ -54,7 +54,8 @@ unsigned int fj_usb_enum_find_boot(const u8 *cfg, size_t len,
 
 			if ((attr & 3u) == 3u && (addr & 0x80u) && found < max) {
 				pending.ep_addr = addr;
-				pending.ep_size = cfg[i + 4];
+				/* wMaxPacketSize low byte as the device gives it, bounded to the full-speed interrupt maximum */
+				pending.ep_size = cfg[i + 4] > 64 ? 64 : cfg[i + 4];
 				pending.interval = cfg[i + 6];
 				out[found++] = pending;
 				have = false;

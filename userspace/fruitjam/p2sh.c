@@ -7037,13 +7037,18 @@ static int console_quiet(const char *path)
     return wrote;
 }
 
+/* A console's tty can register a little after init starts, so open it again for up to this many seconds; a tty
+ * the kernel does not have (the USB serial port in a production build, whose CDC gadget is off) is given up then,
+ * quietly, where the open used to be retried for good. */
+#define P2SH_CONSOLE_TRIES 5
 static int console_open(const char *dev)
 {
-    int fd;
+    int fd, tries;
     if (setsid() < 0) return error("setsid");
-    for (;;) {
+    for (tries = 0; ; tries++) {
         fd = open(dev, O_RDWR | O_NOCTTY);
         if (fd >= 0) break;
+        if (tries + 1 >= P2SH_CONSOLE_TRIES) return -1;
         delay();
     }
     if (ioctl(fd, TIOCSCTTY, 0) || dup2(fd, 0) < 0 || dup2(fd, 1) < 0 || dup2(fd, 2) < 0) {
@@ -7077,7 +7082,9 @@ static __attribute__((noinline)) int shell_main(int argc, char **argv)
         static char dev[32] = "/dev/";
         if (strlen(line_name) > sizeof dev - 6 || strstr(line_name, "..")) return error("console tty");
         memcpy(dev + 5, line_name, strlen(line_name) + 1);
-        if (console_open(dev)) return 1;
+        int opened = console_open(dev);
+        if (opened < 0) _exit(0);                        /* no such tty: no shell here, and nothing said */
+        if (opened) return 1;
         /* a console's shell is root's */
         p2sh_var_set("HOME", "/"); p2sh_var_set("USER", "root");
         runtime_var(P2SH_ROOT_RUN);
@@ -7365,7 +7372,7 @@ static void init_main(void)
 {
     pid_t shell[CONSOLES] = {0};
     int want[CONSOLES];
-    unsigned i;
+    unsigned i, tries;
     /* Keep the existing kernel console descriptors for startup failures. */
     if (mount("devtmpfs", "/dev", "devtmpfs", MS_NOSUID, "mode=0755") && errno != EBUSY)
         for (;;) delay();
@@ -7383,7 +7390,11 @@ static void init_main(void)
     if (action(SIGTERM, catch_down) || action(SIGUSR1, catch_down) || action(SIGUSR2, catch_down))
         for (;;) delay();
 #endif
-    want[0] = 1;
+    /* the USB serial port only when the kernel has its CDC gadget (a development build); looked for a few seconds,
+     * as the card's partition is, since the gadget registers during the boot */
+    for (tries = 0; tries < P2SH_CONSOLE_TRIES && access("/dev/ttyGS0", F_OK); tries++)
+        delay();
+    want[0] = access("/dev/ttyGS0", F_OK) == 0;
     want[1] = access("/dev/ttyFJ0", F_OK) == 0;
     for (;;) {
         int status, running = 0;
@@ -7392,7 +7403,9 @@ static void init_main(void)
             if (want[i] && shell[i] <= 0) shell[i] = start_console(i);
             running += shell[i] > 0;
         }
-        if (!running) {                                 /* nothing could be started: try again after a pause */
+        if (!running && !want[0] && !want[1])
+            for (;;) pause();                           /* no console at all: init stays, and starts nothing */
+        if (!running) { /* nothing could be started: try again after a pause */
             delay();
             continue;
         }

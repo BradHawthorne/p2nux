@@ -20,6 +20,7 @@
 #define REGS		USBCTRL_REGS_BASE
 #define DPRAM		USBCTRL_DPRAM_BASE
 #define DPRAM_BYTES	4096u
+#define USBD_RESET_WAIT_US	1000u	/* a reset is done within a few cycles */
 #define PKT		64u
 #define EP1_IN_BUF	(USB_DPRAM_DATA_BUFFERS + 0 * PKT)
 #define EP2_OUT_BUF	(USB_DPRAM_DATA_BUFFERS + 1 * PKT)
@@ -442,12 +443,15 @@ void usbd_poll(void)
 
 void usbd_start(uint64_t chip_id)
 {
-	uint32_t gap = d.gap_us, i;
+	uint32_t gap = d.gap_us, i, t0;
 
 	reg_set(RESETS_BASE + RESETS_RESET, RESETS_RESET_USBCTRL);
 	reg_clr(RESETS_BASE + RESETS_RESET, RESETS_RESET_USBCTRL);
+	t0 = time_us();
+
 	while (!(readl(RESETS_BASE + RESETS_RESET_DONE) & RESETS_RESET_USBCTRL))
-		;
+		if (time_us() - t0 >= USBD_RESET_WAIT_US)
+			break;	/* bounded: the boot goes on */
 	for (i = 0; i < DPRAM_BYTES; i += 4)
 		writel(0, DPRAM + i);
 	d = (__typeof__(d)){ .gap_us = gap, .tx = d.tx, .tx_len = d.tx_len };

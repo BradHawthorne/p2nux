@@ -1,11 +1,14 @@
 Third-party works used by p2nux
 
-p2nux itself is GPL-2.0-only, Copyright (C) 2026 Brad Hawthorne (LICENSE).
-The works below are not part of this repository: toolchain/build.sh (1-5)
-and the kernel's build (6, docs/kernel.md) fetch each from its origin and
-check its sha256 before using it. They keep their
-own licenses. Nothing built from this repository is distributed yet; when a
-binary is, its notices are added here.
+p2nux itself is GPL-2.0-only, Copyright (C) 2026 Brad Hawthorne (LICENSE),
+except firmware/c6-nic, a separate work under Apache-2.0 (section C).
+
+A. What the build fetches
+
+The works below are not part of this repository: toolchain/build.sh (1-5),
+the kernel's build (6, docs/kernel.md) and the boot stub's build (7-8,
+docs/boot.md) fetch each from its origin and check its hash before using it.
+They keep their own licenses.
 
 1. GNU Binutils 2.46.0              GPL-3.0-or-later
    https://ftp.gnu.org/gnu/binutils/
@@ -25,9 +28,125 @@ binary is, its notices are added here.
    its rebased revert of binutils commit 31ed3a9d6914 (GPL-3.0-or-later),
    and two uClibc-ng loader patches (LGPL-2.1)
    https://github.com/jserv/cortexm-linux
-6. Linux 7.3.5                      GPL-2.0 WITH Linux-syscall-note
-   https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.5.tar.xz
-   (kernel/tree/linux-7.3.5.pin.json); the patches in kernel/layers/
+6. Linux 7.3.9                      GPL-2.0 WITH Linux-syscall-note
+   https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.9.tar.xz
+   (kernel/tree/linux-7.3.9.pin.json); the patches in kernel/layers/
    change it and are GPL-2.0-only. 07-backport-proc-nommu-no-mmap is
    Christian Brauner's fix, carried unchanged (kernel/layers/series.json
-   names its source)
+   names its source). 01-nommu-mremap-vma-tree carries two fixes of
+   p2nux's own, one of them the move of mmdrop_async() that 7.3.9 needs on
+   NOMMU, kept until a pinned release has it and dropped at 7.4.
+7. Raspberry Pi pico-sdk 2.1.1      BSD-3-Clause
+   (bddd20f928ce)                   https://github.com/raspberrypi/pico-sdk
+   with TinyUSB (86ad6e56c170)      MIT
+   https://github.com/hathach/tinyusb
+8. Arm GNU Toolchain 14.2.Rel1      its newlib and libgloss (BSD-style and
+   (arm-none-eabi)                  other permissive licenses) and libgcc
+                                    (GPL-3.0-or-later with the GCC Runtime
+                                    Library Exception 3.1)
+   https://developer.arm.com/downloads/-/arm-gnu-toolchain-downloads
+9. ESP-IDF v5.5.1 (fcae32885b02)    Apache-2.0, with Espressif's radio
+                                    libraries in binary form (Apache-2.0)
+                                    and the components it links, each under
+                                    its own license (ESP-IDF's
+                                    docs/en/COPYRIGHT.rst)
+   https://github.com/espressif/esp-idf
+
+B. What a release distributes
+
+The release file (p2nux.uf2, docs/release.md) holds three regions:
+- the boot stub: p2nux's code (GPL-2.0-only) linked with parts of pico-sdk
+  (BSD-3-Clause), TinyUSB (MIT), newlib and libgcc from 8 above. Their
+  license texts ship beside the UF2 as THIRD-PARTY-LICENSES.txt, which
+  tools/release-build.sh assembles from the pinned checkouts.
+- the kernel: Linux 7.3.9 (6) with p2nux's layers, GPL-2.0.
+- the userland: p2nux's programs (GPL-2.0-only), linked with p2nux's own
+  startup and C library; no third-party code.
+
+Corresponding source for the GPL-2.0 kernel and p2nux's programs: this
+repository at the release's tag (the layers, the owned files and the
+identity rp2350-input), and the Linux 7.3.9 archive above, whose sha256
+kernel/tree/linux-7.3.9.pin.json records. tools/release-build.sh rebuilds
+the release file from them byte for byte. On request, the same source is
+available from the project at brad@aii.gs for three years from the release.
+
+C. firmware/c6-nic
+
+The ESP32-C6's firmware, published with v0.1 as a separate download
+(docs/getting-started.md). Its source here is Apache-2.0, Copyright (C)
+2026 Brad Hawthorne; its image links ESP-IDF and Espressif's radio
+libraries (9 above), whose license texts ship with it.
+
+D. Project license summary and device-tree alternative licenses
+
+p2nux: Linux for the Adafruit Fruit Jam (RP2350B, Cortex-M33)
+Copyright (C) 2026 Brad Hawthorne
+
+This program is free software; you can redistribute it and/or modify it
+under the terms of the GNU General Public License version 2 only, as
+published by the Free Software Foundation (SPDX-License-Identifier:
+GPL-2.0-only). Every file this repository authors carries that tag, but
+for the device tree: a binding may carry (GPL-2.0-only OR BSD-2-Clause)
+and a .dts or .dtsi (GPL-2.0-only OR MIT) (docs/provenance.md), whose
+texts follow below.
+Third-party works the build fetches keep their own licenses (NOTICES);
+none of them is copied into this repository.
+
+The text of the GNU General Public License version 2 follows, as shipped
+in the Linux kernel tree (LICENSES/preferred/GPL-2.0).
+
+The texts of the BSD 2-Clause License and the MIT License follow, as
+shipped in the Linux kernel tree (LICENSES/preferred/BSD-2-Clause and
+LICENSES/preferred/MIT), for the device tree files that carry one of
+them as the alternative to GPL-2.0-only. Their copyright lines are the
+templates of the texts: each file's own line names its holder.
+
+BSD-2-Clause:
+
+Copyright (c) <year> <owner> . All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice,
+   this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+
+MIT:
+
+MIT License
+
+Copyright (c) <year> <copyright holders>
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files (the "Software"),
+to deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.

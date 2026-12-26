@@ -9,13 +9,11 @@ who changes this repository, people and AI agents alike. [CONTRIBUTING.md](CONTR
   capacity, and be as efficient as possible inside them. Other projects' features and programs are references to
   measure against, never replacements for ours, and each feature here matches or exceeds the feature set of its
   references. Lean describes how a feature is built, never fewer features.
-- **Why it is public.** It holds p2nux's work, brought in piece by piece from its development tree through a
-  sanitation pass, and it is the home of the kernel series that makes the Cortex-M33 maximally useful in mainline
+- **Why it is public.** It is the home of p2nux and the kernel series that makes the Cortex-M33 maximally useful in mainline
   Linux, not merely kept there: what this work finds the M33 and a no-MMU kernel can do, offered upstream piece by
   piece. It is the project's clean and professional form: every licence question settled, and every piece made to
   Linux's own development conventions (its interfaces, coding style, Kconfig, device-tree bindings and patch
-  form), so that other Linux developers find nothing to contend with. The pass adds considerations to the method
-  and changes none of it:
+  form), so that other Linux developers find nothing to contend with. Every change meets two bars:
   - **for the public:** the repository is made fit for public acceptance;
   - **for upstream:** each layer answers [the checklist](docs/layers.md), and the work is ordered so that whatever
     is offered to mainline has the least chance of rejection.

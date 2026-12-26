@@ -1,0 +1,11 @@
+{
+  "_doc": "The pinned upstream archive: Linux 7.3.9, the current stable release of 7.3 (released 2026-12-14, pinned 2026-12-15), its digest matching kernel.org's v7.x sha256sums.asc, signed by the kernel.org checksum autosigner, B8868C80BA62A1FFFAF5FDA9632D3A06589DA6B1: the fingerprint kernel.org publishes for it on its signatures page (https://www.kernel.org/signature.html) and in its pgpkeys repository. The toolchain is toolchain/build.sh's.",
+  "version": "7.3.9",
+  "archive": "~/p2linux-build/linux-7.3.9.tar.xz",
+  "url": "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.9.tar.xz",
+  "sha256": "0b4e36affa68dcfe85fee4575e1760060fbf5d47b1794d63f9509c1a5dcc34ae",
+  "bytes": 162708736,
+  "toolchain_bin": "~/p2linux-build/toolchain/bin",
+  "cross_compile": "arm-uclinuxfdpiceabi-",
+  "toolchain_version": "arm-uclinuxfdpiceabi-gcc (GCC) 16.1.0, GNU ld (GNU Binutils) 2.46.0.20260210"
+}

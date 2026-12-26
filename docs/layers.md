@@ -21,7 +21,14 @@ its code was not changed. With layer 03 the identity builds `5efdb856` (1,764,39
 tree, 2026-11-12); that Image booted the board on 2026-11-12 and listed `/dev` and `/proc` in full, twice. On
 Linux 7.3.5 (re-pinned 2026-11-21) layer 01 is the fix as sent to linux-mm, with a guard for a grow into a range
 mapped again since a shrink, and 02 was rebased onto it; the identity builds `73726ccf` (1,764,412 bytes), not yet
-run on the board. The whole series' Image on 7.3.5, `rp2350-faults` `994a2f88`, booted the board on 2026-11-21 with
+run on the board. On Linux 7.3.9 (released 2026-12-14, re-pinned 2026-12-15) all twelve layers replay with no line
+changed, and layer 01 carries a second fix of p2nux's own: 7.3.9's backport of 44926897b6c2 put `mmdrop_async()`
+inside `mm/mmap_lock.c`'s `CONFIG_MMU` block while `kernel/fork.c` still calls it on NOMMU, so layer 01 moves it
+below that block. p2nux supports its own builds of the no-MMU parts it relies on: such a fix is carried in the
+layers until a pinned release has it, here until the rebase onto 7.4, where the function is outside any
+`CONFIG_MMU` block (series.json records both fixes and when each is dropped). Layer 0, mainline as released, does
+not link on 7.3.9, so `mainline-mps2` is unsupported on this pin. Every other identity's 7.3.9 Image is in its
+identity file. The whole series' Image on 7.3.5, `rp2350-faults` `994a2f88`, booted the board on 2026-11-21 with
 the lab bench's boot stub and userland: `/dev` and `/proc` listed in full twice, and the boot log has no warning,
 error or BUG.
 
@@ -39,7 +46,7 @@ with the Images named there.
 | 01-nommu-mremap-vma-tree | `do_mremap()` on no-MMU changes `vm_end` without updating the VMA tree: a use-after-free reachable from user space, present in mainline since v6.1; the stale range is public on linux-mm since July 2026 | sent to linux-mm 2026-11-21; on review, Hajime Tazaki carries the fix in his no-MMU work, and this layer is carried until it lands |
 | 02-nommu-rlimit-as | no-MMU mmap: one range never mapped twice in an mm, a second private mapping is an unshared copy, two regions may share a start (an unprivileged `BUG()`), `total_vm` exact, `RLIMIT_AS` enforced | held, not sent as patches (2026-11-24) |
 | 03-arm-xip-etext | an XIP kernel ends `_etext` with the text, as `vmlinux.lds.S` does, so hardened usercopy no longer takes the read-only data for kernel text | sent to linux-arm-kernel (RMK) 2026-11-24, cc stable |
-| 04-rp2350-soc | the SoC on v7-M: Kconfig, the machine, TIMER0, the NVIC's priority bits, the Armv8-M stack limit, the Cortex-M33's ACTLR.EXTEXCLALL cleared at boot | the platform series; its CONTROL.FPCA and EXTEXCLALL fixes sent ahead of it, to linux-arm-kernel 2026-11-24 |
+| 04-rp2350-soc | the SoC on v7-M: Kconfig, the machine, TIMER0, the NVIC's priority bits, the Armv8-M stack limit, the Cortex-M33's ACTLR.EXTEXCLALL cleared at boot, and the SRAM text: udelay's timer loop and the cycle counter's reader run from SRAM, so their timing no longer depends on the XIP cache | the platform series; its CONTROL.FPCA and EXTEXCLALL fixes sent ahead of it, to linux-arm-kernel 2026-11-24 |
 | 05-rp2350-udc | the RP2350 USB device controller in the gadget framework; with `g_serial` it is the console, since the bench has no UART link | the platform series, its console patch |
 
 ### The checklist
@@ -328,8 +335,7 @@ against a card model under ASan and UBSan, and its PIO programs run cycle by cyc
    framing, the CRCs and their bit order, the initialization sequence, the packed-nibble decode, the receiver's
    program and the transmitter's algorithm were distilled from the owner's own earlier SD driver, MIT-licensed
    ([provenance.md](provenance.md), "Layer 08"). Compared with the pico-sdk, TinyUSB and Linux's `drivers/mmc`,
-   `drivers/block` and `lib/crc`: no match beyond Linux's include lists. Open: the owner's review of that licence
-   note.
+   `drivers/block` and `lib/crc`: no match beyond Linux's include lists. Licence note reviewed and approved by the copyright holder.
 10. **Upstream style.** `checkpatch.pl --strict` of v7.3.5 (2026-11-21): the 08 patch has no errors, warnings or
     checks; the owned C files (`-f`) have no errors, no warnings and 365 checks, 324 of them lines over 100 columns
     (none over 125), 17 multiple assignments, 13 "Prefer using the BIT macro", 7 missing blank lines after a
@@ -343,7 +349,7 @@ against a card model under ASan and UBSan, and its PIO programs run cycle by cyc
 ## Layer 09: the Fruit Jam's ESP32-C6 as wlan0
 
 The Fruit Jam's Wi-Fi is an ESP32-C6 on its own SPI link: SCK GPIO30, MOSI GPIO31, MISO GPIO28, CS GPIO46, and
-READY on GPIO3. With c6-nic on the C6 (this project's firmware, `firmware/c6-nic` in the reference tree, shipped
+READY on GPIO3. With c6-nic on the C6 (this project's firmware, `firmware/c6-nic`, shipped
 apart: Apache-2.0, built on ESP-IDF), the C6 is the station: it scans, joins and keeps the link, and hands Ethernet
 frames across. 09 makes those frames `wlan0`, under Linux's own stack, and passes the station's commands through
 `/dev/c6ctl`. Its files are `drivers/net/fruitjam_c6/`, with its own Kconfig (`FRUITJAM_C6`) and Makefile:

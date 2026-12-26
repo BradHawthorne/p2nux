@@ -1,5 +1,5 @@
 diff --git a/arch/arm/Kconfig b/arch/arm/Kconfig
-index ffbc7f3861315164ad99eaf6dab6a63f22baa8e4..244b60369800879c957512e3b526c42abea8f648 100644
+index ffbc7f3861315164ad99eaf6dab6a63f22baa8e4..cf562ae0dd85b0173b497f44380e7a0bab9ae055 100644
 --- a/arch/arm/Kconfig
 +++ b/arch/arm/Kconfig
 @@ -92,7 +92,7 @@ config ARM
@@ -38,15 +38,27 @@ index ffbc7f3861315164ad99eaf6dab6a63f22baa8e4..244b60369800879c957512e3b526c42a
  source "arch/arm/mach-gemini/Kconfig"
  
  source "arch/arm/mach-highbank/Kconfig"
-@@ -499,6 +512,20 @@ config ARCH_MPS2
+@@ -499,6 +512,32 @@ config ARCH_MPS2
  
  	  This platform is scheduled for removal in early 2027
  
++config ARM_V7M_SRAM_TEXT
++	bool
++	depends on CPU_V7M && XIP_KERNEL
++	help
++	  Kernel text the machine names runs from SRAM instead of through
++	  the XIP cache. The machine's asm/fruitjam_sram_text.h names the
++	  span (FRUITJAM_SRAM_TEXT_BASE, FRUITJAM_SRAM_TEXT_END) and the input
++	  sections (FRUITJAM_SRAM_TEXT); the linker places them there with
++	  their load image in the flash, and __v7m_setup copies it before
++	  anything in it can run.
++
 +config ARCH_FRUITJAM
 +	bool "Adafruit Fruit Jam (RP2350B / Cortex-M33)"
 +	depends on ARM_SINGLE_ARMV7M
 +	select ARM_AMBA
 +	select SOC_RP2350
++	select ARM_V7M_SRAM_TEXT if XIP_KERNEL
 +	help
 +	  p2nux board: Adafruit Fruit Jam, an RP2350B (Cortex-M33, no MMU)
 +	  with 8 MiB of QMI PSRAM. Its code is arch/arm/mach-fruitjam.
@@ -186,6 +198,53 @@ index e1993e28a9ecfd80b55b2677253ac582467e6c14..bac959cbd8ce0e570bf3afc5e1310565
  	}
  }
  
+diff --git a/arch/arm/kernel/vmlinux-xip.lds.S b/arch/arm/kernel/vmlinux-xip.lds.S
+index 76e024cc50c9846757fe046b78ddcf13c1bfe8f5..e2b771b311e231e769626e537d3d2818184e8de1 100644
+--- a/arch/arm/kernel/vmlinux-xip.lds.S
++++ b/arch/arm/kernel/vmlinux-xip.lds.S
+@@ -24,6 +24,15 @@ jiffies = jiffies_64;
+ jiffies = jiffies_64 + 4;
+ #endif
+ 
++#ifdef CONFIG_ARM_V7M_SRAM_TEXT
++#include <asm/fruitjam_sram_text.h>
++/* the SRAM text's own memory region, so placing it never moves the flash's location counter */
++MEMORY
++{
++	sram_text : ORIGIN = FRUITJAM_SRAM_TEXT_BASE, LENGTH = FRUITJAM_SRAM_TEXT_END - FRUITJAM_SRAM_TEXT_BASE
++}
++#endif
++
+ SECTIONS
+ {
+ 	/*
+@@ -53,7 +62,26 @@ SECTIONS
+ 		HEAD_TEXT
+ 	}
+ 
++#ifdef CONFIG_ARM_V7M_SRAM_TEXT
++	/*
++	 * The SRAM text: placed before .text, so its rules claim their input sections first. Its load image follows
++	 * the head in the flash, and __v7m_setup copies it into SRAM at boot.
++	 */
++	. = ALIGN(4);
++	__sram_text_load = .;
++	.sram.text : AT(__sram_text_load) {
++		__sram_text_start = .;
++		FRUITJAM_SRAM_TEXT
++		. = ALIGN(4);
++		__sram_text_end = .;
++	} >sram_text
++	ASSERT(__sram_text_end <= FRUITJAM_SRAM_TEXT_END, "the SRAM text runs past its span")
++
++	/* in the flash after the SRAM text's load image: an address, since dot is in SRAM here */
++	.text ALIGN(__sram_text_load + SIZEOF(.sram.text), 64) : {
++#else
+ 	.text : {			/* Real text segment		*/
++#endif
+ 		_stext = .;		/* Text and read-only data	*/
+ 		ARM_TEXT
+ 	}
 diff --git a/arch/arm/lib/call_with_stack.S b/arch/arm/lib/call_with_stack.S
 index 5030d4e8d1267ee006880a61cdaeae7dc154f695..b73dcd82e0b988f72d68cb8febdab5b19011c8cb 100644
 --- a/arch/arm/lib/call_with_stack.S
@@ -471,7 +530,7 @@ index 0000000000000000000000000000000000000000..d0652aae64c0c48e6cd60b73b312f170
 +		closed, found, readl(ac + ACCESSCTRL_LOCK));
 +}
 diff --git a/arch/arm/mm/proc-v7m.S b/arch/arm/mm/proc-v7m.S
-index d4675603593bb4611e1acb4188fe368187b9f14d..7d830fa5bf867b96d969cad74a249ceecba3277d 100644
+index d4675603593bb4611e1acb4188fe368187b9f14d..dfe461f99c71e91934659542722785fd7ed0d601 100644
 --- a/arch/arm/mm/proc-v7m.S
 +++ b/arch/arm/mm/proc-v7m.S
 @@ -96,6 +96,16 @@ SYM_FUNC_END(cpu_cm7_proc_fin)
@@ -491,7 +550,31 @@ index d4675603593bb4611e1acb4188fe368187b9f14d..7d830fa5bf867b96d969cad74a249cee
  __v7m_cm7_setup:
  	mov	r8, #(V7M_SCB_CCR_DC | V7M_SCB_CCR_IC| V7M_SCB_CCR_BP)
  	b	__v7m_setup_cont
-@@ -124,6 +134,11 @@ __v7m_setup_cont:
+@@ -108,6 +118,23 @@ __v7m_setup:
+ 	mov	r8, 0
+ 
+ __v7m_setup_cont:
++#ifdef CONFIG_ARM_V7M_SRAM_TEXT
++	@ The SRAM text, copied from its load image in the flash. Nothing in SRAM has run yet: the head
++	@ and this code are the flash's.
++	push	{r1-r3}
++	ldr	r1, =__sram_text_load
++	ldr	r2, =__sram_text_start
++	ldr	r3, =__sram_text_end
++8:	cmp	r2, r3
++	bhs	9f
++	ldr	r12, [r1], #4
++	str	r12, [r2], #4
++	b	8b
++9:	pop	{r1-r3}
++	dsb
++	isb
++#endif
++
+ 	@ Configure the vector table base address
+ 	ldr	r0, =BASEADDR_V7M_SCB
+ 	ldr	r12, =vector_table
+@@ -124,6 +151,11 @@ __v7m_setup_cont:
  	mov	r5, #0x00800000
  	str	r5, [r0, V7M_SCB_SHPR3]	@ set PendSV priority
  
@@ -503,7 +586,7 @@ index d4675603593bb4611e1acb4188fe368187b9f14d..7d830fa5bf867b96d969cad74a249cee
  	@ SVC to switch to handler mode. Notice that this requires sp to
  	@ point to writeable memory because the processor saves
  	@ some registers to the stack.
-@@ -211,7 +226,7 @@ __v7m_cm55_proc_info:
+@@ -211,7 +243,7 @@ __v7m_cm55_proc_info:
  __v7m_cm33_proc_info:
  	.long	0x410fd210		/* ARM Cortex-M33 0xD21 */
  	.long	0xff0ffff0		/* Mask off revision, patch release */

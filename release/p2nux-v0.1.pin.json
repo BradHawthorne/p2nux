@@ -1,0 +1,30 @@
+{
+  "_doc": "The release file v0.1, as tools/release-build.sh builds it from the release commit: the UF2's and each region's SHA-256 and size, and the kernel Image in the image region. release-build.sh checks its output against this pin. Built 2026-12-16 on Linux 7.3.9, with udelay's timer loop in SRAM (layer 04); verified on hardware on 2026-12-17 (erase, drag-and-drop UF2 copy, HDMI boot to p2sh ready, CDC off, USB keyboard smoke, cold power cycle, and picotool verify of all three regions OK; docs/release.md).",
+  "name": "p2nux-v0.1",
+  "kernel_identity": "rp2350-input",
+  "kernel_image_sha256": "1ef42fa1a80ffb0955bf51dd78fa50141dea520d2ebe1238ad69f90949ce5643",
+  "kernel_image_bytes": 2381084,
+  "uf2_sha256": "663b3da713b91f90e68e5c68ca3eb9c3bc7aeb7b9f6b7bffaafc4df76f5a72f7",
+  "uf2_bytes": 5104128,
+  "blocks": 9969,
+  "regions": [
+    {
+      "name": "stub",
+      "address": "0x10000000",
+      "bytes": 52736,
+      "sha256": "2115a5a6e26410ca618889053fe228d6ca57c1acb32cd0ea7272bfeb96352cd0"
+    },
+    {
+      "name": "image",
+      "address": "0x10100000",
+      "bytes": 2381088,
+      "sha256": "777317aea74a93c8f55bba87cb3fd842b960b1c65c724084d9bb79185e324d07"
+    },
+    {
+      "name": "userland",
+      "address": "0x10900000",
+      "bytes": 117764,
+      "sha256": "06e13aa5a9324cce891e209f36d6c9faee04500b2b061f410acd86b471e7c114"
+    }
+  ]
+}

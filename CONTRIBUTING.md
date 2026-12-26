@@ -40,3 +40,5 @@ says "this is wrong" or "this can be smaller", with the reason, is a contributio
 
 Kernel changes need a human reviewer besides the author once the project has reviewers. Until then, each one
 carries its board test, before and after.
+
+Questions or technical feedback can also be sent to Brad Hawthorne at [brad@aii.gs](mailto:brad@aii.gs).

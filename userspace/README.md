@@ -30,8 +30,10 @@ bytes from any directory.
 
 At boot `/init` mounts devtmpfs on `/dev`, proc on `/proc` and a ramfs on `/tmp` (sticky, everyone's: the one place
 programs write, since the root is read-only), quiets the console to errors, makes `/dev/initctl` and starts a root
-shell on the USB serial console, `/dev/ttyGS0`, and one on the screen, `/dev/ttyFJ0`, when the kernel has the display
-console (as inittab's respawn lines and getty on tty1). Each shell waits for a key (Enter), so a terminal that opens
+shell on the screen, `/dev/ttyFJ0`, when the kernel has the display console, and one on the USB serial console,
+`/dev/ttyGS0`, when it has the USB serial gadget: a development build only, since the production build has no USB
+device function (as inittab's respawn lines and getty on tty1). A console the kernel does not have is looked for for
+a few seconds and then left alone. Each shell waits for a key (Enter), so a terminal that opens
 the port late still sees `/etc/issue` and the `p2sh ready` line; the screen's says "Press Enter to start a shell."
 first. Init starts another on a console when its shell ends. `reboot`, `halt` and
 `shutdown` ask init, which stops every session, syncs, remounts each block device read-only and restarts or halts;

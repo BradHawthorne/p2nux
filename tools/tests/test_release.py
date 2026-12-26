@@ -73,9 +73,15 @@ class Release(unittest.TestCase):
         with self.assertRaises(release.ReleaseError):
             release.check_file(bytes(data), rec["regions"])
 
+    def test_the_manifest_names_its_inputs_without_their_paths(self):
+        rec, _ = release.build(self.d / "r.uf2", self.files())
+        for r in rec["regions"]:
+            self.assertNotIn("/", r["input"])
+        self.assertNotIn(str(self.d), (self.d / "r.json").read_text())
+
     def test_a_page_no_region_accounts_for_is_refused(self):
         rec, _ = release.build(self.d / "r.uf2", self.files())
-        segs = [(int(r["address"], 16), Path(r["input"]).read_bytes()) for r in rec["regions"]]
+        segs = [(int(r["address"], 16), (self.d / r["input"]).read_bytes()) for r in rec["regions"]]
         extra = uf2.write(uf2.pages(segs + [(0x10f00000, b"\x00" * 256)]))
         with self.assertRaises(release.ReleaseError):
             release.check_file(extra, rec["regions"])

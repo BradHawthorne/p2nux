@@ -35,6 +35,7 @@
 #define FJ_C6_RESET_PIO2	BIT(13)
 #define FJ_C6_RESETS		(FJ_C6_RESET_DMA | FJ_C6_RESET_IO_BANK0 | FJ_C6_RESET_PADS_BANK0 | FJ_C6_RESET_PIO2)
 #define FJ_C6_RESET_US		1000u
+#define FJ_C6_ABORT_US		1000u	/* a DMA abort ends within the transfer in flight */
 
 /* PIO */
 #define FJ_C6_PIO_CTRL		0x000u

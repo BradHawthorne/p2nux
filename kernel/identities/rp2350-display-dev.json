@@ -1,5 +1,5 @@
 {
-  "_doc": "The development build of rp2350-display: the whole series, 01-11, with rp2350-display's config plus CONFIG_FRUITJAM_DEV=y. Open and instrumented for a developer's bench (the BOOTSEL restart, the 1200-baud touch, /proc/fjudc, the debugger's access left open); never a release, which is rp2350-display.",
+  "_doc": "The development build of rp2350-display: the whole series, 01-11, with rp2350-display's config plus CONFIG_FRUITJAM_DEV=y. Open and instrumented for a developer's bench (the BOOTSEL restart, the 1200-baud touch, /proc/fjudc, the debugger's access left open); never a release, which is rp2350-display. On 7.3.9 (2026-12-15, the layers replayed with no line changed, plus layer 01 moving mmdrop_async() out of mm/mmap_lock.c's CONFIG_MMU block, which 7.3.9 leaves unbuilt on NOMMU) it builds 1a4ba974, 2,426,348 bytes with the v0.1 hardening's driver changes (2026-12-16); not yet run on the board.",
   "upto": "11-fruitjam-display",
   "config": "kernel/identities/rp2350-display-dev.config",
   "kbuild": {
@@ -9,6 +9,6 @@
     "KBUILD_BUILD_HOST": "fruitjam"
   },
   "expect": {
-    "image_sha256": "9805d711541f2996e8fdd4e86bb7677414d368c59805a2ac578f186595e2d7e8"
+    "image_sha256": "1a4ba9746baf9f181ca37b102c0fb92f140df1b392ac1ac8898685e81f1f7393"
   }
 }

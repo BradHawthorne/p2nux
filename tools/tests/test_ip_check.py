@@ -90,7 +90,7 @@ class Publication(unittest.TestCase):
     def test_an_email_address_is_found_but_the_project_s_and_examples_are_not(self):
         self.assertEqual(IP.publication_problems("a.md", "mail some" + "one@" + "gmail.com\n"),
                          ["a.md:1: an email address"])
-        self.assertEqual(IP.publication_problems("a.md", "Brad Hawthorne <brad@sim.vu>, x@example.invalid\n"), [])
+        self.assertEqual(IP.publication_problems("a.md", "Brad Hawthorne <brad@sim.vu>, <brad@aii.gs>, x@example.invalid\n"), [])
 
     def test_a_16_hex_digit_identifier_is_found_unless_a_pinned_hash_s_head(self):
         token = "9a3f" + "0c1d" + "77e2" + "b405"
@@ -151,6 +151,13 @@ class LicenceHoles(unittest.TestCase):
         tag = "SPDX-License-" + "Identifier"
         text = OURS + f"/* {tag}: BSD-3-Clause */\n"
         self.assertEqual(IP.source_problems("a.c", text), ["a.c: licence BSD-3-Clause, not GPL-2.0-only"])
+
+    def test_the_c6_firmware_is_apache_2_0_and_only_that(self):
+        tag = "SPDX-License-" + "Identifier"
+        head = lambda expr: f"/* {tag}: {expr} */\n/* {C} (C) 2026 Brad Hawthorne */\n"
+        self.assertEqual(IP.source_problems("firmware/c6-nic/main/main.c", head("Apache-2.0")), [])
+        self.assertEqual(len(IP.source_problems("firmware/c6-nic/main/main.c", head("GPL-2.0-only"))), 1)
+        self.assertEqual(len(IP.source_problems("tools/a.c", head("Apache-2.0"))), 1)
 
     def test_the_device_tree_s_dual_licences_by_file_type(self):
         tag = "SPDX-License-" + "Identifier"

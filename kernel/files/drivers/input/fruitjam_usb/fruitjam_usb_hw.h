@@ -20,6 +20,7 @@
 #define FJ_USB_HW_H
 
 #include <linux/io.h>
+#include <linux/ktime.h>
 #include <linux/types.h>
 
 #define FJ_USB_PIO0_BASE	0x50200000ul
@@ -268,16 +269,29 @@ static inline void __iomem *fj_usb_dma(unsigned int ch)
 	return (void __iomem *)(FJ_USB_DMA_BASE + ch * FJ_DMA_CH_STRIDE);
 }
 
+/* A reset is done within a few cycles, and an instruction run at once unless it waits on a pin or FIFO; 1 ms is far
+ * beyond either (the SD driver's FJ_RESET_US). */
+#define FJ_USB_RESET_US		1000u
+#define FJ_USB_EXEC_US		1000u
+
+static inline u64 fj_usb_now_us(void)
+{
+	return ktime_to_us(ktime_get());
+}
+
 /* Out of reset through the CLR alias: other blocks' reset bits are never written, and nothing is pulsed. */
 static inline void fj_usb_unreset(u32 bits)
 {
 	void __iomem *r = (void __iomem *)FJ_USB_RESETS_BASE;
 	u32 held = readl(r + FJ_RESETS_RESET) & bits;
+	u64 end;
 
 	if (held) {
 		writel(held, r + FJ_USB_ALIAS_CLR + FJ_RESETS_RESET);
+		end = fj_usb_now_us() + FJ_USB_RESET_US;
 		while ((readl(r + FJ_RESETS_RESET_DONE) & held) != held)
-			;
+			if (fj_usb_now_us() >= end)
+				break;
 	}
 }
 
@@ -357,9 +371,12 @@ static inline void fj_usb_sm_exec(unsigned int sm, u16 instr)
 {
 	void __iomem *s = fj_usb_sm(sm);
 
+	u64 end = fj_usb_now_us() + FJ_USB_EXEC_US;
+
 	writel(instr, s + FJ_PIO_SM_INSTR);
 	while (readl(s + FJ_PIO_SM_EXECCTRL) & FJ_PIO_EXECCTRL_STALLED)
-		;
+		if (fj_usb_now_us() >= end)
+			break;
 }
 
 /*

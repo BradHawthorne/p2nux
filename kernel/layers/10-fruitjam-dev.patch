@@ -64,7 +64,7 @@ index d0652aae64c0c48e6cd60b73b312f170fb2efa52..81d4bc648303aae39fd64599f41495b4
  /* LOCK as this boot found it, for the boot report */
  u32 rp2350_access_lock_at_boot __ro_after_init;
 diff --git a/drivers/usb/gadget/udc/udc-rp2350.c b/drivers/usb/gadget/udc/udc-rp2350.c
-index b344e285bc35f03d996470e73d0abe6015ce188e..daee9150bfe94f66a968e261e1fee9e76bd05cc8 100644
+index e42b52329c1a5b706123ff7bf0ebeb227c2c7034..b8256c4439e162e3bc7a7b4386a4b60f090a8b07 100644
 --- a/drivers/usb/gadget/udc/udc-rp2350.c
 +++ b/drivers/usb/gadget/udc/udc-rp2350.c
 @@ -22,6 +22,11 @@
@@ -181,7 +181,7 @@ index b344e285bc35f03d996470e73d0abe6015ce188e..daee9150bfe94f66a968e261e1fee9e7
  
  static void dbuf_store(struct rp2350_udc *udc, u32 off, u32 val, bool half)
  {
-@@ -1342,6 +1420,9 @@ static int rp2350_udc_probe(struct platform_device *pdev)
+@@ -1343,6 +1421,9 @@ static int rp2350_udc_probe(struct platform_device *pdev)
  		return ret;
  	}
  

@@ -339,6 +339,14 @@ class Tree(unittest.TestCase):
         spec.update(kw)
         (self.repo / "kernel/identities/t.json").write_text(json.dumps({k: v for k, v in spec.items() if v is not None}))
 
+    def test_an_identity_unsupported_on_the_pin_is_refused_with_its_reason(self):
+        tree = self.build / "tree"
+        self.create(tree)
+        self.ident(expect=None, unsupported="does not link on this pin")
+        with self.assertRaises(SystemExit) as stop:
+            KT.cmd_build(self.build_args(tree, self.build / "out", no_expect=True))
+        self.assertIn("does not link on this pin", str(stop.exception))
+
     def test_an_identity_with_no_expected_hash_is_refused_unless_asked_and_then_only_on_a_fresh_tree(self):
         tree = self.build / "tree"
         self.create(tree)
@@ -407,7 +415,10 @@ class Repository(unittest.TestCase):
         for ident in sorted(KT.IDENT.glob("*.json")):
             spec = json.loads(ident.read_text())
             self.assertTrue((KT.REPO / spec["config"]).is_file(), ident.name)
-            self.assertIn("image_sha256", spec["expect"], ident.name)
+            if spec.get("unsupported"):     # does not build on the pin: no hash to expect, and a reason
+                self.assertFalse(spec["expect"].get("image_sha256"), ident.name)
+            else:
+                self.assertIn("image_sha256", spec["expect"], ident.name)
             KT.safe_rel(spec["config"], "identity config")
             KT.series_names(KT.RepoView(), spec.get("upto"))      # names a layer of the series, or 0
 

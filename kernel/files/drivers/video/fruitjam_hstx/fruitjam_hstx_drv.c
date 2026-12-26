@@ -216,14 +216,27 @@ static irqreturn_t fj_hstx_isr(int irq, void *data)
 	return IRQ_HANDLED;
 }
 
+/* The Fruit Jam's bounds for the waits below, as the SD driver bounds its own (fruitjam_sd_hw.h): a reset is done
+ * within a few cycles, and a DMA abort within the transfer in flight, so 1 ms is far beyond either. */
+#define FJ_HSTX_RESET_US	1000u
+#define FJ_HSTX_ABORT_US	1000u
+
+static u64 fj_hstx_now_us(void)
+{
+	return ktime_to_us(ktime_get());
+}
+
 static void fj_hstx_dma_abort(unsigned int ch)
 {
 	void __iomem *dma = fj_hstx_dma();
-	unsigned int spins = 100000;
+	u64 end = fj_hstx_now_us() + FJ_HSTX_ABORT_US;
 
 	writel(BIT(ch), dma + FJ_DMA_CHAN_ABORT);
-	while (--spins && (readl(dma + FJ_DMA_CHAN_ABORT) & BIT(ch)))
-		;
+	while (readl(dma + FJ_DMA_CHAN_ABORT) & BIT(ch))
+		if (fj_hstx_now_us() >= end) {
+			pr_warn_once("DMA channel %u did not abort within %u us\n", ch, FJ_HSTX_ABORT_US);
+			return;
+		}
 }
 
 static void fj_hstx_hw_stop(void)
@@ -233,6 +246,7 @@ static void fj_hstx_hw_stop(void)
 	void __iomem *la = fj_hstx_ch(FJ_HSTX_CH_LATCH), *sd = fj_hstx_ch(FJ_HSTX_CH_SEED);
 	void __iomem *resets = (void __iomem *)FJ_HSTX_RESETS_BASE;
 	unsigned int spins;
+	u64 end;
 	u32 ctrl;
 
 	writel(readl(dma + FJ_DMA_INTE0) & ~BIT(FJ_HSTX_CH_SEED), dma + FJ_DMA_INTE0);
@@ -257,8 +271,12 @@ static void fj_hstx_hw_stop(void)
 	writel(0, fj_hstx_ctrl() + FJ_HSTX_REG_CSR);
 	writel(readl(resets + FJ_RESETS_RESET) | FJ_RESETS_HSTX, resets + FJ_RESETS_RESET);
 	writel(readl(resets + FJ_RESETS_RESET) & ~FJ_RESETS_HSTX, resets + FJ_RESETS_RESET);
+	end = fj_hstx_now_us() + FJ_HSTX_RESET_US;
 	while (!(readl(resets + FJ_RESETS_DONE) & FJ_RESETS_HSTX))
-		;
+		if (fj_hstx_now_us() >= end) {
+			pr_warn_once("HSTX did not leave reset within %u us\n", FJ_HSTX_RESET_US);
+			break;
+		}
 }
 
 static void fj_hstx_hw_start(const struct fj_hstx_mode *m, const struct fj_hstx_alt *a, u32 ptrs)
@@ -271,10 +289,15 @@ static void fj_hstx_hw_start(const struct fj_hstx_mode *m, const struct fj_hstx_
 	void __iomem *resets = (void __iomem *)FJ_HSTX_RESETS_BASE;
 	static const u8 lane_p[3] = { 15, 17, 19 }, lane_n[3] = { 14, 16, 18 };
 	unsigned int lane, pin, spins;
+	u64 end;
 
 	writel(readl(resets + FJ_RESETS_RESET) & ~FJ_RESETS_HSTX, resets + FJ_RESETS_RESET);
+	end = fj_hstx_now_us() + FJ_HSTX_RESET_US;
 	while (!(readl(resets + FJ_RESETS_DONE) & FJ_RESETS_HSTX))
-		;
+		if (fj_hstx_now_us() >= end) {
+			pr_warn_once("HSTX did not leave reset within %u us\n", FJ_HSTX_RESET_US);
+			break;
+		}
 	/*
 	 * clk_hstx = PLL_SYS / 1 = 324 MHz; the expander divides by 5 to the
 	 * 64.8 MHz pixel clock. Wait for the clock to actually stop and start

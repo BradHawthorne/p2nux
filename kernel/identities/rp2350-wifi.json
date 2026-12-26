@@ -1,5 +1,5 @@
 {
-  "_doc": "The whole series, 01-09, with the Fruit Jam's ESP32-C6 as wlan0 (layer 09): rp2350-sd's config plus NET, INET and FRUITJAM_C6, and without what wlan0 does not need: packet and unix sockets, IPv6, netfilter, traffic control, XFRM, the BPF syscall, INET_DIAG, the ethtool netlink, WIRELESS and NETDEVICES; the port tables at order 8. On 7.3.5 (2026-11-21) it builds byte for byte from two fresh trees, 3d35f7d3, 2,404,548 bytes (597,396 more than rp2350-sd), with rp2350-sd's 0 warnings and 23 more, every one GCC ignoring the BPF kfuncs' 'retain' attribute (net/core/filter.c, xdp.c, net/ipv4/tcp_cong.c, tcp_cubic.c), harmless with no BPF syscall.",
+  "_doc": "The whole series, 01-09, with the Fruit Jam's ESP32-C6 as wlan0 (layer 09): rp2350-sd's config plus NET, INET and FRUITJAM_C6, and without what wlan0 does not need: packet and unix sockets, IPv6, netfilter, traffic control, XFRM, the BPF syscall, INET_DIAG, the ethtool netlink, WIRELESS and NETDEVICES; the port tables at order 8. On 7.3.5 (2026-11-21) it builds byte for byte from two fresh trees, 3d35f7d3, 2,404,548 bytes (597,396 more than rp2350-sd), with rp2350-sd's 0 warnings and 23 more, every one GCC ignoring the BPF kfuncs' 'retain' attribute (net/core/filter.c, xdp.c, net/ipv4/tcp_cong.c, tcp_cubic.c), harmless with no BPF syscall. On 7.3.9 (2026-12-15, the layers replayed with no line changed, plus layer 01 moving mmdrop_async() out of mm/mmap_lock.c's CONFIG_MMU block, which 7.3.9 leaves unbuilt on NOMMU) it builds 7cba36e7, 2,337,572 bytes with the v0.1 hardening (2026-12-16: no /dev/mem, /dev/port, Magic SysRq, debugfs or USB serial gadget); not yet run on the board.",
   "upto": "09-fruitjam-c6",
   "config": "kernel/identities/rp2350-wifi.config",
   "kbuild": {
@@ -9,6 +9,6 @@
     "KBUILD_BUILD_HOST": "fruitjam"
   },
   "expect": {
-    "image_sha256": "11733c2550662901f60862092402b51835269bddadfebcf90e0cd8a5c548e4e3"
+    "image_sha256": "7cba36e77dcb54c4b9d7a45a5d95ebe1adefbec59a1b431f6ac0842b3c0b9989"
   }
 }

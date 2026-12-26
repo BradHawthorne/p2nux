@@ -11,7 +11,8 @@ A symlink is read as git stores it, its link text, never the file it points at.
 
 Licence, staged sources only: each carries `SPDX-License-Identifier: GPL-2.0-only` where Linux puts it, the first
 line or the second after a `#!` line (Documentation/process/license-rules.rst), and a copyright line in its first
-five lines; any further SPDX-License-Identifier is GPL-2.0-only too. Every copyright notice in a source names the
+five lines; any further SPDX-License-Identifier is GPL-2.0-only too. The one separate work, firmware/c6-nic/, is
+Apache-2.0 in the same places instead (SEPARATE_WORKS). Every copyright notice in a source names the
 holders in HOLDERS and no one else: a `Copyright` line in any case, with or without the symbol or a year, a bare
 symbol and year, and an SPDX-FileCopyrightText line. Work from elsewhere is an input pinned by hash, never a copy (a
 contributor's name is added to HOLDERS when the owner accepts their work). Documentation and data files are covered
@@ -72,6 +73,10 @@ ALLOWED_TAGS = {"GPL-2.0-only"}
 # projects that read device trees (U-Boot, Zephyr) can take it.
 DUAL_TAGS = [(re.compile(r"(^|/)Documentation/devicetree/bindings/.+\.yaml$"), "(GPL-2.0-only OR BSD-2-Clause)"),
              (re.compile(r"\.dtsi?$"), "(GPL-2.0-only OR MIT)")]
+# A separate work in its own directory, under its own licence: the ESP32-C6's firmware links ESP-IDF and Espressif's
+# radio libraries, which GPL-2.0-only code is never linked with, so it is Apache-2.0, ESP-IDF's licence, and only that
+# (firmware/c6-nic/README.md).
+SEPARATE_WORKS = [(re.compile(r"^firmware/c6-nic/"), "Apache-2.0")]
 HOLDERS = ("Brad Hawthorne",)
 SPDX = re.compile(r"SPDX-License-Identifier:\s*([A-Za-z0-9.+() -]+?)\s*(\*/|$)", re.M)
 COPYRIGHT = re.compile(r"Copyright\s+(\([cC]\)|©)\s+[0-9, -]+\s+(.+)")
@@ -85,7 +90,7 @@ NOTICES = [
     re.compile(rf"SPDX-FileCopyrightText:\s*(?:{SYMBOL}\s*)?{YEARS}?\s*(?P<holder>[^\W_].*)", re.I),
 ]
 COMMENT_LEAD = re.compile(r"^\s*(?:#+|//+|/\*+|\*+|;+|--|<!--|\")?\s*$")
-EMAILS = ("brad@sim.vu",)
+EMAILS = ("brad@sim.vu", "brad@aii.gs")
 EXAMPLE_DOMAINS = ("example.invalid", "example.com", "example.org", "example.net")
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+\.)+[A-Za-z]{2,}")
 HEX_RUN = re.compile(r"(?<![0-9A-Fa-f])[0-9A-Fa-f]{16,}(?![0-9A-Fa-f])")
@@ -154,6 +159,9 @@ def address(text):
 
 def allowed_tags(rel):
     """The SPDX expressions a source at REL may carry: GPL-2.0-only, and for a device tree file its one dual form."""
+    for pattern, tag in SEPARATE_WORKS:
+        if pattern.search(rel):
+            return {tag}
     return ALLOWED_TAGS | {tag for pattern, tag in DUAL_TAGS if pattern.search(rel)}
 
 

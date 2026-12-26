@@ -23,7 +23,7 @@ The donors, compared on 2026-11-02:
 
 | Project | Commit | Licence |
 | --- | --- | --- |
-| Linux 7.3.1 | the archive pinned then (the pin is now 7.3.5: [kernel.md](kernel.md)) | GPL-2.0 |
+| Linux 7.3.1 | the archive pinned then (the pin is now 7.3.9: [kernel.md](kernel.md)) | GPL-2.0 |
 | raspberrypi/pico-sdk | `bddd20f928ce` (2.1.1), `079c6f390236` (master) | BSD-3-Clause |
 | hathach/tinyusb | `86ad6e56c170` (pico-sdk 2.1.1's) | MIT |
 | raspberrypi/picotool | `de8ae5ac334e` (2.1.1) | BSD-3-Clause |
@@ -77,7 +77,7 @@ framing, the CRC7 and CRC16 polynomials and their bit order, the initialization 
 packed nibbles, the receiver's PIO program (a wait for each block's start bit) and the transmitter's PIO algorithm.
 They were written again here: none of that driver's dispatch, block cache or diagnostics came with them, and no
 file of it is needed to build or test 08. Its MIT notice is not carried, since the copyright holder is the same and
-the extract is licensed GPL-2.0-only here. Open: the owner's review of that licence note before 08 is sent anywhere.
+the extract is licensed GPL-2.0-only here. Reviewed and approved by the copyright holder (Brad Hawthorne): as the sole author of both works, he licenses the distilled implementation here under GPL-2.0-only without carrying the separate MIT notice.
 
 The facts are the SD Association's Physical Layer Simplified Specification (commands, responses, CRCs, the CSD,
 CMD6) and the RP2350 datasheet (PIO, DMA, RESETS, the pads and IO banks, SIO); erratum RP2350-E5 is cited where the
@@ -122,7 +122,7 @@ One exception, by file type, for the device tree: a binding (`Documentation/devi
 `(GPL-2.0-only OR BSD-2-Clause)`, as Linux's `Documentation/devicetree/bindings/submitting-patches.rst` (item 3)
 asks of every binding, and a `.dts` or `.dtsi` carries `(GPL-2.0-only OR MIT)`, so that other projects that read
 device trees (U-Boot, Zephyr) can take it. `tools/ip-check.py` accepts exactly these two expressions, each only for
-its file type, and GPL-2.0-only everywhere else; the BSD-2-Clause and MIT texts are in [LICENSE](../LICENSE). The
+its file type, and GPL-2.0-only everywhere else; the BSD-2-Clause and MIT texts are in [NOTICES](../NOTICES). The
 DTS here is still GPL-2.0-only: it is relicensed with the SoC series.
 
 The kernel's xipImage is Linux and the layers, GPL-2.0; Arm's kernel links no compiler runtime (it has its own,
